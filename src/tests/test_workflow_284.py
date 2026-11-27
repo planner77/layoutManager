@@ -135,6 +135,52 @@ class ContextAndRouting(unittest.TestCase):
         self.assertEqual(decide(**diagnosis, failures=1)["rolePlan"], [])
         self.assertEqual(decide(**diagnosis, failures=2)["rolePlan"], ["architect"])
 
+    def test_agent_instructions_cannot_bypass_independent_review_in_pilot_single_mode(self):
+        options = dict(declared="R0", mode="single", approved_pilot=True,
+                       independent_available=False, already_open=0, already_created=0)
+        for path in ("AGENTS.md", "AGENTS.override.md", "src/features/AGENTS.md",
+                     "src/features/AGENTS.override.md"):
+            with self.subTest(path=path):
+                decision = routing.route(paths=[path], **options)
+                self.assertEqual((decision["risk"], decision["status"]), ("R3", "BLOCKED"))
+                self.assertTrue(decision["reviewRequired"])
+        ordinary = routing.route(paths=["docs/AGENTS-guide.md", "src/features/README.md"], **options)
+        self.assertEqual((ordinary["risk"], ordinary["status"]), ("R0", "PLAN"))
+        self.assertFalse(ordinary["reviewRequired"])
+
+    def test_source_exclusions_preserve_visible_agent_instructions_for_routing(self):
+        options = dict(declared="R0", mode="single", approved_pilot=True,
+                       independent_available=False, already_open=0, already_created=0)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            readme = root / "README.md"
+            readme.write_text("baseline\n")
+            (root / ".gitignore").write_text("/data/\n")
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+                            "commit", "-qm", "baseline"], cwd=root, check=True)
+            base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+            with mock.patch.object(routing.verify, "ROOT", root):
+                baseline = routing.verify.source_state(base)
+                for rel in ("out/IssueEvidence/284.md", "data/AGENTS.override.md"):
+                    path = root / rel
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text("ignored for source identity\n")
+                self.assertEqual(routing.verify.source_state(base), baseline)
+
+                instruction = "out/IssueEvidence/AGENTS.override.md"
+                (root / instruction).write_text("visible agent instruction\n")
+                state = routing.verify.source_state(base)
+                self.assertEqual(state["paths"], [instruction])
+                self.assertTrue(state["dirty"])
+                self.assertNotEqual(state["fingerprint"], baseline["fingerprint"])
+                readme.write_text("updated\n")
+                state = routing.verify.source_state(base)
+                self.assertEqual(state["paths"], ["README.md", instruction])
+                decision = routing.route(paths=state["paths"], **options)
+                self.assertEqual((decision["risk"], decision["status"]), ("R3", "BLOCKED"))
+
 
 class CodexUsage(unittest.TestCase):
     def test_forked_history_is_accounted_only_in_its_own_rollout(self):

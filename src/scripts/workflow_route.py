@@ -12,13 +12,14 @@ import verify_local as verify
 RISKS = {"R0": 0, "R1": 1, "R2": 2, "R3": 3}
 R3 = {"deploy", "oci", "recovery"}
 VISUAL_ROLES = {"explorer", "developer", "visual-qa"}
-GATE_CHANGE = re.compile(r"(?:^\.codex/|^AGENTS\.md$|/(?:verify_local|workflow_|release_local))")
+GATE_CHANGE = re.compile(r"(?:^\.codex/|/(?:verify_local|workflow_|release_local))")
 MIGRATION = re.compile(r"(?:^|/)(?:migrations?|prisma/migrations)(?:/|[.\-])", re.I)
 
 
 def risk_of(paths):
     risks, _ = verify.infer_risks(paths, [], "release")
-    if R3.intersection(risks) or any(GATE_CHANGE.search(path) or MIGRATION.search(path) for path in paths):
+    if R3.intersection(risks) or any(verify.is_agent_instruction(path) or GATE_CHANGE.search(path)
+                                    or MIGRATION.search(path) for path in paths):
         return "R3"
     if risks or not paths:
         return "R2"  # unknown and mixed operational signals require review

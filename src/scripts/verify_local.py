@@ -52,6 +52,14 @@ WORKFLOW_CODE = re.compile(r"src/(?:scripts/(?:workflow_[a-z0-9_]+|(?:verify|rel
 WORKFLOW_CONFIG = re.compile(r"\.codex/(?:config\.toml|agents/[A-Za-z0-9_-]+\.toml)")
 
 
+def is_agent_instruction(path: str) -> bool:
+    return Path(path).name in {"AGENTS.md", "AGENTS.override.md"}
+
+
+def is_excluded_source(path: str) -> bool:
+    return path.startswith(EXCLUDED) and not is_agent_instruction(path)
+
+
 def utc() -> str:
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 
@@ -89,10 +97,10 @@ def source_state(base: str) -> dict:
                 changed.add(entries[i])
                 dirty_paths.add(entries[i])
         i += 1
-    paths = sorted(p for p in changed if p and not p.startswith(EXCLUDED))
+    paths = sorted(p for p in changed if p and not is_excluded_source(p))
     tracked = set(git("ls-files", "-z").decode().split("\0"))
     untracked = set(git("ls-files", "--others", "--exclude-standard", "-z").decode().split("\0"))
-    all_paths = sorted(p for p in tracked | untracked if p and not p.startswith(EXCLUDED) and not p.endswith(".tsbuildinfo"))
+    all_paths = sorted(p for p in tracked | untracked if p and not is_excluded_source(p) and not p.endswith(".tsbuildinfo"))
     digest = hashlib.sha256()
     for rel in all_paths:
         path = ROOT / rel
@@ -104,7 +112,7 @@ def source_state(base: str) -> dict:
         else:
             digest.update(b"MISSING")
         digest.update(b"\0")
-    return {"base": commit, "head": head, "tree": tree, "dirty": any(not p.startswith(EXCLUDED) for p in dirty_paths),
+    return {"base": commit, "head": head, "tree": tree, "dirty": any(not is_excluded_source(p) for p in dirty_paths),
             "paths": paths, "fingerprint": digest.hexdigest()}
 
 
@@ -158,7 +166,7 @@ def manifest(profile: str, risks: list[str], paths: list[str], fixture: str | No
         item = command(argv, cwd, True, why, timeout)
         item["id"] = id
         items.append(item)
-    workflow_changed = any(Path(path).name in {"AGENTS.md", "AGENTS.override.md"} or path.startswith(".codex/")
+    workflow_changed = any(is_agent_instruction(path) or path.startswith(".codex/")
                            or path.startswith("src/scripts/workflow_")
                            or path == "src/tests/test_workflow_284.py" for path in paths)
     if profile == "docs":
