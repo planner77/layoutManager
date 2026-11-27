@@ -158,7 +158,7 @@ def manifest(profile: str, risks: list[str], paths: list[str], fixture: str | No
         item = command(argv, cwd, True, why, timeout)
         item["id"] = id
         items.append(item)
-    workflow_changed = any(path == "AGENTS.md" or path.startswith(".codex/")
+    workflow_changed = any(Path(path).name in {"AGENTS.md", "AGENTS.override.md"} or path.startswith(".codex/")
                            or path.startswith("src/scripts/workflow_")
                            or path == "src/tests/test_workflow_284.py" for path in paths)
     if profile == "docs":

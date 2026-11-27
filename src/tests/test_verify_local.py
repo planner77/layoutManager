@@ -198,8 +198,16 @@ class VerifyLocalContract(unittest.TestCase):
         self.assertEqual(plan["cli-contract"]["argv"], ["python3", "-m", "unittest", "tests/test_verify_local.py"])
         self.assertEqual(plan["workflow-contract"]["argv"], ["python3", "-m", "unittest", "tests/test_workflow_284.py"])
         self.assertNotIn("affected-review", plan)
-        docs_plan = VERIFY.manifest("docs", [], ["AGENTS.md"])
-        self.assertIn("workflow-contract", {case["id"] for case in docs_plan})
+
+    def test_docs_manifest_requires_workflow_contract_for_all_agent_directives(self):
+        for path in ("AGENTS.md", "AGENTS.override.md", "src/features/AGENTS.md",
+                     "src/features/AGENTS.override.md"):
+            with self.subTest(path=path):
+                risks, _ = VERIFY.infer_risks([path], [], "docs")
+                gates = {case["id"]: case for case in VERIFY.manifest("docs", risks, [path])}
+                self.assertTrue(gates["workflow-contract"]["required"])
+        docs_plan = VERIFY.manifest("docs", [], ["out/AGENTS-guide.md", "src/docs/README.md"])
+        self.assertNotIn("workflow-contract", {case["id"] for case in docs_plan})
 
     def test_synthetic_auth_clock_is_explicit_and_only_changes_g7_browser_argv(self):
         paths = ["src/server/auth/session.ts"]
