@@ -44,6 +44,12 @@ QUOTED_SECRET = re.compile(r'(?i)("(?:authorization|x-api-key|token|secret|passw
 URL_CREDENTIAL = re.compile(r"(?i)(https?://)[^/@\s]+@")
 TOKEN_PATTERN = re.compile(r"(?i)(\b(?:gh[pousr]_|github_pat_|sk-|Bearer\s+))[A-Za-z0-9_./+=-]{12,}")
 EXCLUDED = ("out/IssueEvidence/", "out/FailureLedger.md", "data/", "src/.next/", "src/node_modules/", "src/generated/", "src/test-results/", "src/playwright-report/")
+DEV_CHECKS = (
+    "docs-links", "preflight", "prisma-generate", "typecheck", "lint", "cli-contract",
+    "affected-integration", "selected-browser", "build",
+)
+WORKFLOW_CODE = re.compile(r"src/(?:scripts/(?:workflow_[a-z0-9_]+|(?:verify|release)_local(?:_[a-z0-9_]+)?)\.py|tests/test_workflow_284\.py)")
+WORKFLOW_CONFIG = re.compile(r"\.codex/(?:config\.toml|agents/[A-Za-z0-9_-]+\.toml)")
 
 
 def utc() -> str:
@@ -109,6 +115,12 @@ def infer_risks(paths: list[str], user_risk: list[str], profile: str) -> tuple[l
     for path in paths:
         if path.endswith(".md"):
             continue
+        if WORKFLOW_CONFIG.fullmatch(path):
+            code = True
+            risks.add("deploy")
+            continue
+        if WORKFLOW_CODE.fullmatch(path):
+            risks.add("deploy")
         if path.startswith("src/") or path.startswith(".github/") or path in (".dockerignore", ".gitignore"):
             code = True
             matched = False
@@ -146,6 +158,9 @@ def manifest(profile: str, risks: list[str], paths: list[str], fixture: str | No
         item = command(argv, cwd, True, why, timeout)
         item["id"] = id
         items.append(item)
+    workflow_changed = any(path == "AGENTS.md" or path.startswith(".codex/")
+                           or path.startswith("src/scripts/workflow_")
+                           or path == "src/tests/test_workflow_284.py" for path in paths)
     if profile == "docs":
         add("docs-links", ["python3", "scripts/verify_local_docs.py", *["../" + p for p in paths if p.endswith(".md")]], "changed Markdown local links", timeout=60)
         if docs_review:
@@ -154,6 +169,9 @@ def manifest(profile: str, risks: list[str], paths: list[str], fixture: str | No
             item = command([], required=True, why="named policy/content review required")
             item.update(id="docs-policy-review", missing="--docs-review")
             items.append(item)
+        if workflow_changed:
+            add("workflow-contract", ["python3", "-m", "unittest", "tests/test_workflow_284.py"],
+                "workflow routing, context and evidence contract", timeout=300)
     else:
         add("preflight", ["python3", "scripts/verify_local_preflight.py"], "Node/lockfile and local dependencies", timeout=60)
         add("prisma-generate", ["npm", "run", "db:generate"], "generated client", timeout=180)
@@ -183,6 +201,9 @@ def manifest(profile: str, risks: list[str], paths: list[str], fixture: str | No
             add("worker-release-contract", ["npx", "vitest", "run", "tests/unit/scene-cpu-release-contract.test.ts"], "existing worker packaging and security contract", timeout=300)
         if any("verify_local" in p for p in paths):
             add("cli-contract", ["python3", "-m", "unittest", "tests/test_verify_local.py"], "CLI risk, evidence and failure contract", timeout=300)
+        if workflow_changed:
+            add("workflow-contract", ["python3", "-m", "unittest", "tests/test_workflow_284.py"],
+                "workflow routing, context and evidence contract", timeout=300)
         if profile == "release" or any("release_local" in p for p in paths):
             add("release-local-contract", ["npm", "run", "test:release-local"],
                 "local three-role release and registry journal contract", timeout=300)
@@ -537,9 +558,65 @@ def run_case(item: dict, run_id: str, secrets: list[str], fingerprint: str) -> d
     return result
 
 
+def failure_summary(cases: list[dict], stale: bool, secrets: list[str]) -> dict:
+    failures = [case for case in cases if case["status"] in ("FAIL", "NOT RUN")]
+    failures.sort(key=lambda case: (not case["required"], case["status"] != "FAIL",
+                                    not case.get("started")))
+    rows = [{
+        "id": case["id"], "status": case["status"], "required": case["required"],
+        "exit_code": case.get("exit_code"), "reason": redact(str(case["reason"]), secrets)[:240],
+        "log": redact(case["log"], secrets) if case.get("log") else None,
+        "logSha256": case.get("logSha256"),
+    } for case in failures[:8]]
+    return {"stale": stale, "total": len(failures), "omitted": len(failures) - len(rows), "cases": rows}
+
+
+def dev_check(args, run_id: str, secrets: list[str]) -> int:
+    checks = args.check
+    if not checks or len(set(checks)) != len(checks):
+        raise ValueError("dev-check requires unique --check IDs")
+    selected = validate_selected_tests({"unit": args.unit, "e2e": args.e2e})
+    for check_id, kind in (("affected-integration", "unit"), ("selected-browser", "e2e")):
+        if (check_id in checks) != bool(selected[kind]):
+            raise ValueError(f"{check_id} and explicit --{kind} paths must be supplied together")
+    start = source_state(args.base)
+    items = {}
+    if set(checks) - {"docs-links"}:
+        items = {item["id"]: item for item in manifest(
+            "standard", [], ["src/scripts/verify_local.py"],
+            selected_unit=selected["unit"], selected_e2e=selected["e2e"],
+        )}
+    if "docs-links" in checks:
+        docs = [path for path in start["paths"] if path.endswith(".md")]
+        if not docs:
+            raise ValueError("docs-links requires changed Markdown")
+        items.update({item["id"]: item for item in manifest("docs", [], docs)})
+    for check_id, binary in (("affected-integration", "vitest"), ("selected-browser", "playwright")):
+        if check_id in checks and not (SRC / "node_modules" / ".bin" / binary).is_file():
+            items[check_id]["missing"] = "installed local " + binary
+    log_id = "dev-check/" + run_id
+    target = LOGS / log_id
+    safe_target(target)
+    target.mkdir(parents=True, mode=0o700, exist_ok=False)
+    cases = [run_case(items[check_id], log_id, secrets, start["fingerprint"]) for check_id in checks]
+    try:
+        end = source_state(args.base)
+        stale = any(start[key] != end[key] for key in ("fingerprint", "head", "tree"))
+    except (ValueError, OSError, subprocess.TimeoutExpired):
+        stale = True
+    status = "PASS" if not stale and all(case["status"] == "PASS" for case in cases) else "FAIL"
+    output = {"kind": "dev-check", "acceptance": False, "run": run_id,
+              "status": status, "stale": stale,
+              "checks": [{"id": case["id"], "status": case["status"]} for case in cases]}
+    if args.failure_summary:
+        output["failureSummary"] = failure_summary(cases, stale, secrets)
+    print(json.dumps(output))
+    return 0 if status == "PASS" else 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Local-only verification and append-only evidence; never publishes")
-    parser.add_argument("mode", nargs="?", choices=("plan", "run", "lookup", "annotate"), default="run")
+    parser.add_argument("mode", nargs="?", choices=("plan", "run", "lookup", "index", "annotate", "dev-check"), default="run")
     parser.add_argument("--issue", type=str)
     parser.add_argument("--profile", choices=("docs", "standard", "high-risk", "release"), default="standard")
     parser.add_argument("--base")
@@ -553,6 +630,10 @@ def main() -> int:
                         help="G7 browser only: explicit disposable monotonic clock fixture")
     parser.add_argument("--private-run-dir", help="release-only ignored private evidence directory; no tracked Markdown write")
     parser.add_argument("--query", help="lookup Issue number, module, or error code")
+    parser.add_argument("--limit", type=int, help="lookup ordinary result limit (1–30, default 10)")
+    parser.add_argument("--format", choices=("text", "json"), help="lookup output format")
+    parser.add_argument("--check", action="append", choices=DEV_CHECKS, default=[], help="dev-check fixed check ID")
+    parser.add_argument("--failure-summary", action="store_true", help="run/dev-check: include bounded failure details and log locators")
     parser.add_argument("--run-id", help="failed run ID for append-only interpretation")
     parser.add_argument("--cause")
     parser.add_argument("--fix")
@@ -562,6 +643,12 @@ def main() -> int:
     args = parser.parse_args()
     if args.private_run_dir and (args.profile != "release" or args.mode != "run"):
         parser.error("--private-run-dir requires release run")
+    if args.check and args.mode != "dev-check":
+        parser.error("--check requires dev-check")
+    if args.failure_summary and args.mode not in ("run", "dev-check"):
+        parser.error("--failure-summary requires run or dev-check")
+    if args.mode != "lookup" and (args.query is not None or args.limit is not None or args.format is not None):
+        parser.error("--query, --limit and --format require lookup")
     if args.root:
         global ROOT, SRC, EVIDENCE, LOGS
         ROOT = Path(args.root).resolve(strict=True)
@@ -570,16 +657,20 @@ def main() -> int:
         LOGS = ROOT / "data" / "verify-local"
         if not (SRC / "package.json").is_file() or not (SRC / "package-lock.json").is_file():
             parser.error("--root requires a local fixture with src/package.json and lockfile")
-    if args.mode == "lookup":
-        if not args.query or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", args.query):
+    if args.mode in ("lookup", "index"):
+        if args.mode == "lookup" and (not args.query or not re.fullmatch(r"[A-Za-z0-9_./:-]{1,80}", args.query)):
             parser.error("lookup requires safe --query")
-        for path in [ROOT / "out" / "FailureLedger.md", *sorted(EVIDENCE.glob("*.md"))]:
-            safe_target(path)
-            if path.exists():
-                for line in path.read_text().splitlines():
-                    if args.query.casefold() in line.casefold():
-                        print(redact(f"{path.relative_to(ROOT)}: {line[:400]}", secret_values()))
-        return 0
+        limit = 10 if args.limit is None else args.limit
+        if not 1 <= limit <= 30:
+            parser.error("lookup --limit must be between 1 and 30")
+        from verify_local_failure_index import failure_index
+        secrets = secret_values()
+        try:
+            return failure_index(ROOT, EVIDENCE, LOGS, args, limit, safe_target,
+                                 lambda value: redact(value, secrets))
+        except (ValueError, OSError) as exc:
+            print("verify:local " + args.mode + ": " + redact(str(exc), secrets), file=sys.stderr)
+            return 2
     if args.mode == "annotate":
         if not args.issue or not re.fullmatch(r"[1-9][0-9]{0,7}", args.issue):
             parser.error("annotate requires --issue N")
@@ -592,7 +683,19 @@ def main() -> int:
             print("verify:local annotate: " + redact(str(exc), secret_values()), file=sys.stderr)
             return 2
     if not args.issue or not re.fullmatch(r"[1-9][0-9]{0,7}", args.issue) or not args.base:
-        parser.error("plan/run require --issue N --base COMMIT_SHA")
+        parser.error("plan/run/dev-check require --issue N --base COMMIT_SHA")
+    if args.mode == "dev-check":
+        if (args.profile != "standard" or args.risk or args.fixture_check is not None
+                or args.docs_review is not None or args.recovery_input is not None
+                or args.synthetic_auth_clock != "native"):
+            parser.error("dev-check accepts fixed --check IDs and their selectors")
+        dev_id = "dev-" + args.issue + "-" + uuid.uuid4().hex
+        secrets = secret_values()
+        try:
+            return dev_check(args, dev_id, secrets)
+        except (ValueError, OSError, subprocess.TimeoutExpired, KeyboardInterrupt) as exc:
+            print("verify:local dev-check: " + redact(str(exc) or exc.__class__.__name__, secrets), file=sys.stderr)
+            return 2
     run_id = "issue-" + args.issue + "-" + dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:12]
     started = utc()
     start_state = None
@@ -631,6 +734,11 @@ def main() -> int:
             end_state = source_state(args.base)
             end = metadata(end_state, args.profile, risks, args.synthetic_auth_clock, selected_tests)
             stale = any(start_state[key] != end_state[key] for key in ("fingerprint", "head", "tree"))
+            if start["environment"] != end["environment"]:
+                cases.append({"id": "environment-end-identity", "argv": [], "cwd": ".", "required": True,
+                              "why": "same observed toolchain and lockfile at verification start and end",
+                              "started": None, "ended": utc(), "exit_code": None,
+                              "status": "FAIL", "reason": "observed verification environment changed"})
         except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
             end = {"source": {"fingerprint": "UNAVAILABLE", "head": "UNAVAILABLE", "tree": "UNAVAILABLE"},
                    "environment": {}, "error": redact(str(exc), secrets)}
@@ -646,8 +754,10 @@ def main() -> int:
         else:
             append_evidence(args.issue, redact_object(run, secrets), {})
             evidence = f"out/IssueEvidence/{args.issue}.md"
-        print(json.dumps({"run": run_id, "status": status, "stale": stale,
-                          "evidence": evidence}))
+        output = {"run": run_id, "status": status, "stale": stale, "evidence": evidence}
+        if args.failure_summary:
+            output["failureSummary"] = failure_summary(cases, stale, secrets)
+        print(json.dumps(output))
         return 0 if status == "PASS" else 1
     except (ValueError, OSError, subprocess.TimeoutExpired, KeyboardInterrupt) as exc:
         message = redact(str(exc) or exc.__class__.__name__, secrets)
@@ -668,12 +778,19 @@ def main() -> int:
                        "start": start, "end": {"source": {"fingerprint": "UNAVAILABLE"}},
                        "stale": True, "status": "FAIL", "cases": cases}
                 if args.private_run_dir:
-                    append_private_release(args.private_run_dir, redact_object(run, secrets))
+                    evidence = append_private_release(args.private_run_dir, redact_object(run, secrets))
                 else:
                     append_evidence(args.issue, redact_object(run, secrets), {})
+                    evidence = f"out/IssueEvidence/{args.issue}.md"
             except (ValueError, OSError) as write_error:
                 print("verify:local: evidence write failed: " + redact(str(write_error), secrets), file=sys.stderr)
+                if args.failure_summary:
+                    print(json.dumps({"run": run_id, "status": "FAIL",
+                                      "failureSummary": failure_summary(cases, True, secrets)}))
                 return 2
+            if args.failure_summary:
+                print(json.dumps({"run": run_id, "status": "FAIL", "evidence": evidence,
+                    "failureSummary": failure_summary(cases, True, secrets)}))
         print("verify:local: " + message, file=sys.stderr)
         return 2
 

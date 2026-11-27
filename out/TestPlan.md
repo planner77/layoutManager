@@ -1,3 +1,7 @@
+## Codex 워크플로 #284 검증 계획
+
+[Issue284의 AC01–AC08](Issue284.md)이 문서, 실제 CLI, 위험 라우팅, 증거·토큰·회귀 검증의 정본이다. 기존 필수 manifest와 출고·복구 계약 시험을 유지한다.
+
 ## #201 TC-T201-20 계정 전환 intent 결합 (2026-11-15)
 
 [Issue201](Issue201.md) ADR23의 실제 same-role A→B cookie-only 전환에서 기존 폼 mutation0/DB folder·audit불변/oldscope·폼0과 새B 명시 작업을 검증한다. `tests/greenfield-e2e/issue201-unified-tree.spec.ts` TC-T201-G7-ACTOR와 `tests/unit/g7-runtime-client.test.ts`의 same-response actor/CSRF·missing/mismatch/OFF 음성 시험을 실행한다. release 선택에는 해당 unit 경로를 추가한다. 이전 Reader403/명시invalidated 시험만으로 이 AC를 대신하지 않는다.

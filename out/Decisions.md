@@ -1,3 +1,7 @@
+## Codex 워크플로 전환 후보
+
+[ADR-284](Issue284.md)는 계측·위험 분류·조건부 모델/QA 라우팅의 제안과 활성화 경계를 규정한다. 실제 Owner 활성화 판정은 [IssueEvidence/284](IssueEvidence/284.md)에 남긴다.
+
 ## ADR-T201-15 현재 Viewer 권한 거절 전체 폐기
 
 실제 SiteGrant 회수 뒤 Tree403에도 기존 Outline overlay3개가 남은 RED를 근거로, scope-bound 단방향 cache/overlay/form 폐기 및 명시 retry만 허용하는 정책을 채택한다. 상세 [Issue201](Issue201.md).

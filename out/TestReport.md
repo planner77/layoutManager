@@ -1,3 +1,9 @@
+## Codex 워크플로 #284 실행 증거
+
+[IssueEvidence/284](IssueEvidence/284.md)에서 실행 범위·실제 모델·토큰·검증 결과와 미실행 항목을 확인한다.
+
+같은 원본을 사용한 #206 합성 LINE 색상 대조와 #215 실제 서명 세션 회수·유휴 만료, Chromium 200% 확대 및 계정 상태 접근성 트리 보충 시험을 통과했다. 운영 READY 자산의 데이터 처리, 실제 스크린리더 음성, 워크플로 활성화 판단은 수용되지 않았다. [#206 원본 대조](IssueEvidence/284.md#206-원본-dxf-대조-가능-범위-검증) · [#215 세션·접근성](IssueEvidence/284.md#215-세션-회수만료와-200-확대-보충-검증)
+
 ## U-ISSUE201-DESIGN-20261113 — 실행 역할 및 선행 설계
 
 - 기준 Main598265b / source0.62.0. Manager(상속된 현재 세션 모델)는 실제 Issue201/기존196·ViewerPanelPolicy·G7/Schema/실패 원장을 검토하고 요구/ADR/AC/TC를 먼저 기록한 다음 Developer에게 구현을 지시했다.

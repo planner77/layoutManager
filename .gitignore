@@ -6,7 +6,15 @@
 
 # Local agent state and credentials
 /.agents/
-/.codex/
+/.codex/*
+!/.codex/config.toml
+!/.codex/agents/
+/.codex/agents/*
+!/.codex/agents/architect.toml
+!/.codex/agents/developer.toml
+!/.codex/agents/explorer.toml
+!/.codex/agents/reviewer.toml
+!/.codex/agents/visual-qa.toml
 *.pem
 *.key
 

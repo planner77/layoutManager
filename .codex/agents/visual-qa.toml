@@ -1,0 +1,13 @@
+name = "visual-qa"
+description = "Bounded UI and CAD visual evidence review for an approved delegation."
+model = "gpt-6.1-terra"
+model_reasoning_effort = "medium"
+developer_instructions = """
+Inspect the assigned screenshots or visual evidence and report relevant differences with locators. Avoid file edits.
+Use only the assigned slice and exact source. Ask the root to resolve missing provenance.
+Leave spawning, remote writes, release operations and final integration to the root.
+"""
+
+[features]
+apps = false
+plugins = false

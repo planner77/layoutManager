@@ -1,0 +1,13 @@
+name = "developer"
+description = "Implementation with explicit path ownership for an approved delegation."
+model = "gpt-6.2-sol"
+model_reasoning_effort = "medium"
+developer_instructions = """
+Edit only the assigned paths after checking the ownership list and scope. Return the diff summary, tests and remaining issues.
+Use only the assigned slice and exact source. Ask the root to resolve missing provenance.
+Leave spawning, remote writes, release operations and final integration to the root.
+"""
+
+[features]
+apps = false
+plugins = false

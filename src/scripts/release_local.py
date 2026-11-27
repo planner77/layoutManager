@@ -332,6 +332,13 @@ def verify_run(value: str, state: dict, recovery_input: str | None = None) -> tu
                         ('fingerprint', current['fingerprint'])):
         need(first.get(field) == last.get(field) == want, 'VERIFY_RUN_SOURCE')
     need(first.get('dirty') is False and last.get('dirty') is False, 'VERIFY_RUN_DIRTY')
+    first_environment = run['start'].get('environment')
+    last_environment = run['end'].get('environment')
+    current_environment = verify_local.metadata(current, 'release', declared_risks,
+                                                clock_mode, selections)['environment']
+    need(type(first_environment) is dict and first_environment == last_environment == current_environment
+         and current_environment and all(type(value) is str and value and not value.startswith('unavailable')
+                 for value in current_environment.values()), 'VERIFY_RUN_ENVIRONMENT')
     required = set(expected)
     seen = set()
     for case in cases:

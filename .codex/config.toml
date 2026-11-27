@@ -1,0 +1,4 @@
+# CLI 0.171.0 enforced the concurrent cap. AGENTS.md controls role selection and approval.
+# For pilot single mode, supply -c agents.enabled=false to the new invocation.
+[agents]
+max_concurrent_threads_per_session = 2

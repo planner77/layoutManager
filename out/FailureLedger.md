@@ -4034,3 +4034,11 @@ Root의39f8c39 archive build는 보안 finding 후13:18:54UTC 의도적으로 �
 ## #201 ADR27 독립 새 dependency 회귀 — 2026-11-15
 
 원 Content-Length 필수 가정 FAIL과 test-only framing 교정은 유지한다. 독립 새 source `7862509ced18ad13128fd61b886f9711ee4b02f9ba4bacf8161cc7d5924be30b`/BUILD_ID `0uQ_wEN9uwwNCVz2vePDG`에서 선택19+명시framework2=21/21PASS153.43s 및 signed17/17PASS287.36s, 각각exit0/최종supervisor loaded/exited/status0/success를 확보했다. source/build bindings동일, 실제identity/chunked bytesSHA·보안헤더/무해image거절·강화mobile/권한 회귀와 freshPNG8장 검토를 완료했다. 새 FAIL은 없다. reviewed audit18 잔여 및 과거실패를 삭제하지 않으며 이 결과는 Root frozen release gate/실제3image를 대체하지 않는다. 정확hash/argv/정리·한계는 [IssueEvidence201](IssueEvidence/201.md)의 U-ISSUE201-QA-DEPENDENCIES-20261115를 따른다.
+
+- Issue #284 · [evidence](IssueEvidence/284.md) · run `issue-284-20261127T103905-da97c8ee4bc4` · `SOURCE_DRIFT` · FAIL · cause source fingerprint changed during verification · fix pending · retest required.
+
+- Issue #284 · - 2026-11-27T10:47:20+00:00 interpretation of `issue-284-20261127T103905-da97c8ee4bc4`: cause Independent QA follow-up updated multi-turn usage verification while the local manifest was still running; fix Freeze the revised source and run the entire manifest again; regression AC05 source drift; AC06 stale multi-turn usage; retest issue-284-20261127T104248-c32d095a5265.
+
+- Issue #284 · [evidence](IssueEvidence/284.md#codex-01720-실제-depthusage-호환-재현) · run `managed-compatible-depth` · `duplicate rollout metadata` · FAIL · module `workflow_usage` · cause Codex 0.172.0 v2 child rollout includes inherited parent events · regression AC06 child/fork ancestry, token and completion isolation · exact revalidation pending.
+
+- Issue #284 · [evidence](IssueEvidence/284.md#ac06-01720-호환-보완-및-독립-검증) · run `managed-compatible-depth` · `duplicate rollout metadata` · retest PASS · module `workflow_usage` · inherited prefix isolated and owned turns bound to measured immediate parent · malformed ancestry/order blocked and incomplete snapshots UNKNOWN · independently verified 51 Python tests and 99,528 observed tokens.

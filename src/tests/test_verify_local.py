@@ -1,4 +1,6 @@
 """Contract tests for the local verifier; no application test duplication."""
+import contextlib
+import io
 import json
 import importlib.util
 import os
@@ -21,6 +23,184 @@ DOCKER_SPEC.loader.exec_module(DOCKER_VERIFY)
 
 
 class VerifyLocalContract(unittest.TestCase):
+    def fixture_root(self) -> tuple[Path, str]:
+        directory = tempfile.TemporaryDirectory(prefix="verify-local-284-")
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        (root / "src/scripts").mkdir(parents=True)
+        (root / "out/IssueEvidence").mkdir(parents=True)
+        (root / "src/package.json").write_text('{"name":"fixture","version":"0.0.0"}')
+        (root / "src/package-lock.json").write_text('{"name":"fixture","version":"0.0.0"}')
+        (root / ".gitignore").write_text("/data/\n")
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        subprocess.run(["git", "add", "."], cwd=root, check=True)
+        subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                        "commit", "-qm", "baseline"], cwd=root, check=True)
+        base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+        return root, base
+
+    def invoke(self, root: Path, *args: str, env=None):
+        return subprocess.run([sys.executable, str(CLI), *args, "--root", str(root)],
+                              cwd=root, capture_output=True, text=True, env=env)
+
+    def test_failure_index_falls_back_on_source_drift_and_cache_tampering(self):
+        root, _ = self.fixture_root()
+        ledger = root / "out/FailureLedger.md"
+        evidence = root / "out/IssueEvidence/284.md"
+        ledger.write_text("## #284 — migration regression\n\n"
+                          "- Routine migration fixture note\n"
+                          "- Ordinary note for issue #284\n"
+                          "- Additional note for issue #284\n"
+                          "- Unrelated #2840\n")
+        evidence.write_text("## issue-284-20261127T120000-abcdef123456 — FAIL\n"
+                            "| migration-check | True | FAIL | 1 | SQL_GUARD_FAILED | "
+                            "data/verify-local/issue-284-20261127T120000-abcdef123456/migration-check.log |\n"
+                            "- Authentication data integrity regression: token=synthetic-canary\n")
+        saved = [path.read_bytes() for path in (ledger, evidence)]
+        args = ("lookup", "--query", "284", "--limit", "1", "--risk", "recovery", "--format", "json")
+
+        def lookup():
+            result = self.invoke(root, *args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn("synthetic-canary", result.stdout)
+            return json.loads(result.stdout)
+
+        first = lookup()
+        self.assertEqual(first["index"], "missing-fallback")
+        self.assertGreater(first["forcedTotal"], 1)
+        self.assertEqual(first["forcedOmitted"], 0)
+        self.assertGreater(first["omitted"], 0)
+        self.assertIn("recovery-docker", first["requiredRegressions"]["recovery"])
+        row = next(row for row in first["results"] if row["module"] == "migration-check")
+        self.assertEqual(row["issue"], "284")
+        self.assertEqual(row["errorCodes"], ["SQL_GUARD_FAILED"])
+        self.assertEqual(row["status"], "FAIL")
+        self.assertEqual(row["source"]["sectionLine"], 1)
+        self.assertEqual(row["source"]["line"], 2)
+        self.assertEqual(row["source"]["sha256"], VERIFY.sha(saved[1]))
+        self.assertTrue(row["log"].endswith("/migration-check.log"))
+        self.assertNotIn("Unrelated #2840", str(first["results"]))
+        result = self.invoke(root, "index")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        cache = root / json.loads(result.stdout)["index"]
+        self.assertEqual(cache.stat().st_mode & 0o777, 0o600)
+        self.assertNotIn("synthetic-canary", cache.read_text())
+        self.assertEqual(lookup(), {**first, "index": "current"})
+
+        invalid = json.loads(cache.read_text())
+        invalid["index"]["headings"]["out/FailureLedger.md"] = []
+        payload = json.dumps(invalid["index"], ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode()
+        invalid["sha256"] = VERIFY.sha(payload)
+        cache.write_text(json.dumps(invalid))
+        self.assertEqual(lookup(), {**first, "index": "invalid-fallback"})
+        self.assertEqual(self.invoke(root, "index").returncode, 0)
+        ledger.write_bytes(saved[0].replace(b"Routine", b"Updated"))
+        self.assertEqual(lookup()["index"], "stale-fallback")
+        self.assertEqual(self.invoke(root, "index").returncode, 0)
+        other = root / "out/IssueEvidence/285.md"
+        other.write_text("## #285\n- Issue #284 required FAIL\n")
+        stale = lookup()
+        self.assertEqual(stale["index"], "stale-fallback")
+        self.assertTrue(any(row["source"]["path"].endswith("285.md") for row in stale["results"]))
+        self.assertEqual(evidence.read_bytes(), saved[1])
+        self.assertEqual(ledger.read_bytes(), saved[0].replace(b"Routine", b"Updated"))
+
+    def test_lookup_reports_overflow_without_hiding_required_gate_priorities(self):
+        root, _ = self.fixture_root()
+        ledger = root / "out/FailureLedger.md"
+        ledger.write_text("## Migration fixture\n" +
+                          "".join(f"- Migration integrity detail {number}\n" for number in range(105)) +
+                          "- Migration mandatory regression rerun\n")
+        result = self.invoke(root, "lookup", "--query", "migration", "--limit", "1", "--format", "json")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "REFINE_QUERY")
+        proof = json.loads(result.stdout)
+        self.assertEqual(proof["forcedOmitted"], 7)
+        self.assertEqual(proof["omitted"], 7)
+        self.assertIn("required-gate", proof["results"][0]["forced"])
+        self.assertIn("master-migration-browser", proof["requiredRegressions"]["db"])
+
+    def test_dev_check_has_fixed_selectors_and_no_acceptance_receipt(self):
+        root, base = self.fixture_root()
+        (root / "out/Guide.md").write_text("broken guide\n")
+        (root / "src/scripts/verify_local_docs.py").write_text(
+            "import sys\nprint('token=synthetic-log-canary')\nraise SystemExit(3)\n"
+        )
+        args = ("dev-check", "--base", base, "--issue", "282", "--check", "docs-links")
+        failed = self.invoke(root, *args, "--failure-summary")
+        self.assertEqual(failed.returncode, 1, failed.stderr)
+        proof = json.loads(failed.stdout)
+        self.assertEqual(proof["kind"], "dev-check")
+        self.assertIs(proof["acceptance"], False)
+        self.assertEqual(proof["status"], "FAIL")
+        self.assertNotIn("evidence", proof)
+        failure = proof["failureSummary"]["cases"][0]
+        log = root / failure["log"]
+        self.assertEqual(failure["exit_code"], 3)
+        self.assertIn("/dev-check/", failure["log"])
+        self.assertEqual(failure["logSha256"], VERIFY.sha(log.read_bytes()))
+        self.assertNotIn("synthetic-log-canary", log.read_text())
+        self.assertNotIn("synthetic-log-canary", failed.stdout)
+        self.assertEqual(list((root / "out/IssueEvidence").iterdir()), [])
+        self.assertFalse((root / "out/FailureLedger.md").exists())
+        self.assertEqual(list((root / "data").rglob("*.json")), [])
+        self.assertEqual(self.invoke(root, *args, "--profile", "release").returncode, 2)
+        self.assertEqual(self.invoke(root, *args, "--private-run-dir", str(root / "data")).returncode, 2)
+        self.assertEqual(self.invoke(root, *args, "--check", "docker-roles").returncode, 2)
+        self.assertEqual(self.invoke(root, *args, "--check", "docs-links").returncode, 2)
+        self.assertEqual(self.invoke(root, *args, "--check", "selected-browser").returncode, 2)
+        self.assertEqual(self.invoke(root, *args, "--fixture-check", "fixture").returncode, 2)
+        (root / "src/scripts/verify_local_docs.py").write_text("print('ok')\n")
+        passed = self.invoke(root, *args)
+        self.assertEqual(passed.returncode, 0, passed.stderr)
+        self.assertNotIn("failureSummary", json.loads(passed.stdout))
+
+    def test_final_environment_drift_fails_without_marking_source_stale(self):
+        initial = {"source": {}, "profile": "standard", "risks": [], "environment": {"node": "v22.14.0"}}
+        changed = {**initial, "environment": {"node": "v22.15.0"}}
+        identity = {"paths": [], "head": "head", "tree": "tree", "fingerprint": "fingerprint"}
+        item = {"id": "fixed", "required": True}
+        output = io.StringIO()
+        with (patch.object(sys, "argv", [str(CLI), "run", "--issue", "284", "--base", "aaaaaaa", "--failure-summary"]),
+              patch.object(VERIFY, "source_state", return_value=identity),
+              patch.object(VERIFY, "metadata", side_effect=[initial, changed]),
+              patch.object(VERIFY, "manifest", return_value=[item]),
+              patch.object(VERIFY, "run_case", return_value={**item, "status": "PASS"}),
+              patch.object(VERIFY, "append_evidence") as append, contextlib.redirect_stdout(output)):
+            self.assertEqual(VERIFY.main(), 1)
+        result = json.loads(output.getvalue())
+        self.assertFalse(result["stale"])
+        self.assertEqual(result["failureSummary"]["cases"][0]["id"], "environment-end-identity")
+        self.assertEqual(append.call_args.args[1]["cases"][-1]["status"], "FAIL")
+
+    def test_summary_caps_results_and_prioritizes_failed_mandatory_gates(self):
+        cases = [{"id": f"not-run-{i}", "status": "NOT RUN", "reason": "blocked", "required": True}
+                 for i in range(10)]
+        cases.append({"id": "failed-last", "status": "FAIL", "reason": "secret=canary123", "required": True})
+        summary = VERIFY.failure_summary(cases, False, [])
+        self.assertEqual(summary["total"], 11)
+        self.assertEqual(summary["omitted"], 3)
+        self.assertEqual(summary["cases"][0]["id"], "failed-last")
+        self.assertNotIn("canary123", str(summary))
+
+    def test_workflow_changes_select_the_new_contract_without_replacing_cli_contract(self):
+        config = ".codex/agents/developer.toml"
+        self.assertEqual(VERIFY.infer_risks([config], [], "high-risk")[0], ["deploy"])
+        with self.assertRaises(ValueError):
+            VERIFY.infer_risks([config], [], "standard")
+        self.assertEqual(VERIFY.infer_risks([".codex/unknown.yml"], [], "standard")[0], ["unknown"])
+        self.assertEqual(VERIFY.infer_risks(["src/scripts/verify_local_recovery.py"], [], "high-risk")[0],
+                         ["deploy", "recovery"])
+        with self.assertRaises(ValueError):
+            VERIFY.infer_risks([config], [], "docs")
+        plan = {case["id"]: case for case in VERIFY.manifest(
+            "high-risk", ["deploy"], [config, "src/scripts/verify_local.py"])}
+        self.assertEqual(plan["cli-contract"]["argv"], ["python3", "-m", "unittest", "tests/test_verify_local.py"])
+        self.assertEqual(plan["workflow-contract"]["argv"], ["python3", "-m", "unittest", "tests/test_workflow_284.py"])
+        self.assertNotIn("affected-review", plan)
+        docs_plan = VERIFY.manifest("docs", [], ["AGENTS.md"])
+        self.assertIn("workflow-contract", {case["id"] for case in docs_plan})
+
     def test_synthetic_auth_clock_is_explicit_and_only_changes_g7_browser_argv(self):
         paths = ["src/server/auth/session.ts"]
         native = VERIFY.manifest("release", ["auth"], paths)

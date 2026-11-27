@@ -1,3 +1,7 @@
+## Codex 워크플로 설계 진입점
+
+개발 에이전트 경로와 로컬 검증 도구 변경은 [ADR-284](Issue284.md)와 [영역별 정본 색인](WorkflowReferences.md)을 따른다. 제품 구조·승인된 운영 규칙은 아래 해당 영역의 설계에서 확인한다.
+
 ## #201 known-denial scope invalidation
 
 Tree의 header preflight는 optional expected actor와 CSRF를 동일 실제 session 응답에 결합한다. 현재 generation·정확 Version/SHA의 actor 변경을 발견하면 이전 scope를 폐기하고 공통 identity를1회 재조회하며 mutation을 재시도하지 않는다. known401/403의 no-auto-refresh/명시retry와 구분하고, queued stale callback은 request abort 전에 key를 검사한다. [Issue201](Issue201.md) ADR-T201-23/TC20이 정본이다.

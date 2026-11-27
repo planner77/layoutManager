@@ -299,11 +299,14 @@ class ReleaseSelectedTests(unittest.TestCase):
                       'fingerprint': 'd' * 64, 'dirty': False,
                       'paths': ['src/domain/version-tree.ts', 'src/server/cad-business/tree-service.ts']}
             state = {'commit': source['head'], 'tree': source['tree']}
+            environment = {'node': 'v22.14.0', 'docker_server': '29.8.0'}
             metadata = {'profile': 'release', 'source': source, 'risks': ['auth', 'db'],
-                        'synthetic_auth_clock': 'native', 'selected_tests': selections}
+                        'synthetic_auth_clock': 'native', 'selected_tests': selections,
+                        'environment': environment}
             with mock.patch.object(release, 'ROOT', root), \
                  mock.patch.object(release.verify_local, 'SRC', src), \
                  mock.patch.object(release.verify_local, 'source_state', return_value=source), \
+                 mock.patch.object(release.verify_local, 'metadata', return_value={'environment': environment}), \
                  mock.patch.object(release.verify_local.shutil, 'which', return_value='/synthetic/executable'), \
                  mock.patch.object(release.verify_local.subprocess, 'run', return_value=mock.Mock(returncode=0)):
                 manifest = release.verify_local.manifest('release', metadata['risks'], source['paths'],
@@ -839,10 +842,11 @@ class ReleaseLocalTests(unittest.TestCase):
             browser_argv = ['npx', 'playwright', 'test', '--config',
                             'playwright.g7-runtime.config.ts', '--reporter=line']
             browser = {**case, 'id': 'g7-browser', 'argv': browser_argv}
+            environment = {'node': 'v22.14.0', 'docker_server': '29.8.0'}
             run = {'issue': '282', 'status': 'PASS', 'stale': False,
                    'start': {'profile': 'release', 'source': source, 'risks': [],
-                             'synthetic_auth_clock': 'native'},
-                   'end': {'source': source, 'synthetic_auth_clock': 'native'},
+                             'synthetic_auth_clock': 'native', 'environment': environment},
+                   'end': {'source': source, 'synthetic_auth_clock': 'native', 'environment': environment},
                    'cases': [case, browser]}
             path = root / 'run.json'
             def check_run(changed):
@@ -855,10 +859,29 @@ class ReleaseLocalTests(unittest.TestCase):
                 with mock.patch.object(release, 'ROOT', root), \
                      mock.patch.object(release.recovery, 'private_file', return_value=path), \
                      mock.patch.object(release.verify_local, 'source_state', return_value=source), \
+                     mock.patch.object(release.verify_local, 'metadata', return_value={'environment': environment}), \
                      mock.patch.object(release.verify_local, 'infer_risks', return_value=([], '')), \
                      mock.patch.object(release.verify_local, 'manifest', side_effect=expected_manifest):
                     release.verify_run(str(path), state)
             check_run(run)
+            for codes, change in (
+                ('STATUS', lambda v: v['start'].update(profile='standard')),
+                ('STATUS', lambda v: v.update(stale=True)),
+                ('SOURCE', lambda v: v['end']['source'].update(fingerprint='e' * 64)),
+                ('SOURCE', lambda v: v['end']['source'].update(head='e' * 40)),
+                ('REQUIRED_CASE', lambda v: v['cases'][0].update(status='NOT RUN')),
+                ('REQUIRED_CASE', lambda v: v['cases'][0].update(status='FAIL')),
+                ('RUN_ENVIRONMENT', lambda v: v['end'].pop('environment')),
+                ('RUN_ENVIRONMENT', lambda v: v['end'].update(environment={'node': 'v22.15.0'})),
+            ):
+                altered = json.loads(json.dumps(run))
+                change(altered)
+                with self.subTest(codes=codes), self.assertRaisesRegex(release.Halt, 'VERIFY_(RUN_)?' + codes):
+                    check_run(altered)
+            altered = json.loads(json.dumps(run))
+            altered['start']['environment']['node'] = altered['end']['environment']['node'] = 'v22.15.0'
+            with self.assertRaisesRegex(release.Halt, 'VERIFY_RUN_ENVIRONMENT'):
+                check_run(altered)
             run['start']['synthetic_auth_clock'] = 'monotonic'
             with self.assertRaisesRegex(release.Halt, 'VERIFY_CLOCK_MODE'):
                 check_run(run)

@@ -1,3 +1,7 @@
+## Codex 개발 워크플로
+
+개발 환경의 계측·Task Context·실패 검색·개발 중 검사와 승인형 후보 라우팅은 [CodexWorkflow](CodexWorkflow.md)를 따른다. 이 개발 도구와 아래 #282/#283 운영 경계는 각자의 수용 근거로 판단한다.
+
 ## 현재 운영 상태 — 0.62.0, Windows localhost:8300 (2026-11-15)
 
 현재 접속 주소는 `http://localhost:8300/g7-runtime`이며 active private Compose 환경 파일은 `data/release-proof/0.62.0-20261115/production-port8300.env`다. 과거 deployment record의 hash-bound 입력인 `production.env`는 덮어쓰지 않고 보존한다. 0.62.0 App만 같은 image로 재생성했고 기존 `cad-layout-viewer-g7` volume을 사용한다. Worker는 재생성하지 않았다.
