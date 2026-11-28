@@ -21,7 +21,8 @@ import release_local_compat as compat
 class ReleaseCompatPlanTests(unittest.TestCase):
     """Clone pre-apply plan gate and the unchanged post-apply proof path."""
 
-    def run_proof(self, plan, *, candidate_version='0.62.0', positive=False):
+    def run_proof(self, plan, *, source_version='0.61.0', candidate_version='0.62.0',
+                  schema_id='schema', positive=False):
         source = 'b' * 40
         roles = {role: {'imageId': 'sha256:' + letter * 64,
                         'localTag': 'fixture:' + candidate_version + ('-migrate' if role == 'migrator' else '')}
@@ -29,7 +30,7 @@ class ReleaseCompatPlanTests(unittest.TestCase):
         record = {'version': candidate_version, 'sourceCommit': source, 'roles': roles}
         proof = {'plan': Path('/synthetic/plan.json'), 'archive': Path('/synthetic/archive'),
                  'key': Path('/synthetic/key'), 'planData': {'inventory': {'images': {'migrator': {'id': 'old-image'}}}}}
-        old_install = {'version': '0.61.0', 'schemaId': 'schema', 'installId': 'install'}
+        old_install = {'version': source_version, 'schemaId': schema_id, 'installId': 'install'}
         new_install = {**old_install, 'version': candidate_version, 'sourceCommit': source,
                        'appImage': roles['app']['localTag'], 'migratorImage': roles['migrator']['localTag']}
         storage = {'cadCount': 1, 'sceneAssetCount': 0, 'readyJobs': 0, 'currentScenes': 0}
@@ -48,7 +49,7 @@ class ReleaseCompatPlanTests(unittest.TestCase):
             if positive:
                 result = compat.prove('synthetic-proof', record)
                 self.assertEqual(result['state'], 'CANDIDATE_COMPATIBLE')
-                self.assertEqual(result['from'], '0.61.0')
+                self.assertEqual(result['from'], source_version)
                 self.assertEqual(result['to'], candidate_version)
                 self.assertEqual(migrate.call_count, 2)
                 self.assertEqual([call.args[2] for call in migrate.call_args_list], ['plan', 'apply'])
@@ -86,20 +87,30 @@ class ReleaseCompatPlanTests(unittest.TestCase):
         same = {**valid, 'to': '0.61.0'}
         self.run_proof(same, candidate_version='0.61.0')
 
+    def test_direct_tree_schema_patch_requires_exact_baseline_and_edge(self):
+        plan = {'state': 'UPGRADE_COMPATIBLE', 'from': '0.63.0', 'to': '0.63.1',
+                'steps': ['COMPATIBLE'], 'requiresApproval': False}
+        self.run_proof(plan, source_version='0.63.0', candidate_version='0.63.1',
+                       schema_id=compat.TREE_SCHEMA, positive=True)
+        self.run_proof({**plan, 'steps': ['COMPATIBLE'] * 2}, source_version='0.63.0',
+                       candidate_version='0.63.1', schema_id=compat.TREE_SCHEMA)
+        self.run_proof(plan, source_version='0.63.0', candidate_version='0.63.1',
+                       schema_id=compat.CPU_SCHEMA)
+
 
 class ReleaseTreeCompatTests(unittest.TestCase):
     """The reviewed tree migration is a separate, owned-clone-only exception."""
 
-    def fixture(self, from_version='0.61.0'):
+    def fixture(self, from_version='0.61.0', to_version='0.63.0'):
         source = 'b' * 40
         roles = {role: {'imageId': 'sha256:' + letter * 64, 'localTag': 'fixture:0.63-' + role}
                  for role, letter in (('app', 'a'), ('migrator', 'b'), ('cpu-worker', 'c'))}
-        record = {'version': '0.63.0', 'sourceCommit': source, 'roles': roles}
+        record = {'version': to_version, 'sourceCommit': source, 'roles': roles}
         proof = {'plan': Path('/synthetic/plan'), 'archive': Path('/synthetic/archive'),
                  'key': Path('/synthetic/key'), 'planData': {'nonce': 'e' * 32, 'sha256': 'f' * 64,
                  'inventory': {'images': {'migrator': {'id': 'old-image'}}}}}
         old_install = {'version': from_version, 'schemaId': compat.CPU_SCHEMA, 'installId': 'install'}
-        new_install = {**old_install, 'version': '0.63.0', 'schemaId': compat.TREE_SCHEMA,
+        new_install = {**old_install, 'version': to_version, 'schemaId': compat.TREE_SCHEMA,
                        'sourceCommit': source, 'appImage': roles['app']['localTag'],
                        'migratorImage': roles['migrator']['localTag']}
         checksum = 'd' * 64
@@ -126,7 +137,9 @@ class ReleaseTreeCompatTests(unittest.TestCase):
                  'files': copy.deepcopy(before['files'])}
         steps = {'0.61.0': ['COMPATIBLE', 'COMPATIBLE', 'MIGRATION'],
                  '0.61.1': ['COMPATIBLE', 'MIGRATION'], '0.62.0': ['MIGRATION']}[from_version]
-        plan = {'state': 'UPGRADE_MIGRATION_REQUIRED', 'from': from_version, 'to': '0.63.0',
+        if to_version == '0.63.1':
+            steps = [*steps, 'COMPATIBLE']
+        plan = {'state': 'UPGRADE_MIGRATION_REQUIRED', 'from': from_version, 'to': to_version,
                 'steps': steps, 'requiresApproval': True, 'planId': 'e' * 64}
         return record, proof, before, after, histories, plan, {'migrationChecksum': checksum, 'steps': steps}
 
@@ -159,9 +172,37 @@ class ReleaseTreeCompatTests(unittest.TestCase):
             return migrate.call_count
 
     def test_exact_registered_migration_from_three_prior_releases(self):
-        for version in ('0.61.0', '0.61.1', '0.62.0'):
-            with self.subTest(version=version):
-                self.assertEqual(self.prove(self.fixture(version)), 2)
+        for source in ('0.61.0', '0.61.1', '0.62.0'):
+            for target in ('0.63.0', '0.63.1'):
+                with self.subTest(source=source, target=target):
+                    self.assertEqual(self.prove(self.fixture(source, target)), 2)
+
+    def test_exact_tree_contract_checks_patch_and_migration_fields(self):
+        digest = 'a' * 64
+        response = {
+            'target': {'version': '0.63.1', 'schemaId': compat.TREE_SCHEMA,
+                       'baseline': compat.TREE_BASELINE, 'checksum': 'b' * 64},
+            'migrationName': compat.TREE_MIGRATION, 'migrationChecksum': digest,
+            'sqlSha256': digest,
+            'chain': [
+                {'from': '0.62.0', 'to': '0.63.0', 'kind': 'MIGRATION',
+                 'migrationName': compat.TREE_MIGRATION, 'migrationChecksum': digest,
+                 'sqlSha256': digest, 'actualSqlSha256': digest},
+                {'from': '0.63.0', 'to': '0.63.1', 'kind': 'COMPATIBLE',
+                 'migrationName': None, 'migrationChecksum': None,
+                 'sqlSha256': None, 'actualSqlSha256': None},
+            ],
+        }
+        with mock.patch.object(compat, 'candidate_inspection', return_value=response) as inspect:
+            contract = compat.tree_contract({'version': '0.63.1'}, '0.62.0')
+            self.assertEqual(contract['steps'], ['MIGRATION', 'COMPATIBLE'])
+            self.assertIn('["0.62.0", "0.63.1"]', inspect.call_args.args[2])
+            response['chain'][1]['actualSqlSha256'] = digest
+            with self.assertRaisesRegex(compat.Incompatible, 'CLONE_TREE_CONTRACT'):
+                compat.tree_contract({'version': '0.63.1'}, '0.62.0')
+        fixture = self.fixture('0.62.0', '0.63.1')
+        fixture[5]['steps'] = ['COMPATIBLE']
+        self.assertEqual(self.prove(fixture, 'CLONE_REGISTRY_EDGE'), 1)
 
     def test_wrong_plan_rejected_before_any_apply(self):
         changes = ({'from': '0.60.0'}, {'to': '0.64.0'}, {'state': 'UPGRADE_COMPATIBLE'},
@@ -229,7 +270,7 @@ class ReleaseTreeCompatTests(unittest.TestCase):
         value = {'target': {'version': '0.63.0', 'schemaId': compat.TREE_SCHEMA,
                             'baseline': compat.TREE_BASELINE, 'checksum': 'f' * 64},
                  'migrationName': compat.TREE_MIGRATION, 'migrationChecksum': checksum,
-                 'sqlSha256': checksum, 'chains': {'0.62.0': [edge]}}
+                 'sqlSha256': checksum, 'chain': [edge]}
         with mock.patch.object(compat, 'candidate_inspection', return_value=value):
             result = compat.tree_contract(record, '0.62.0')
             self.assertEqual(result, {'migrationChecksum': checksum, 'steps': ['MIGRATION']})
@@ -238,11 +279,11 @@ class ReleaseTreeCompatTests(unittest.TestCase):
             lambda v: v['target'].update(schemaId='unknown'),
             lambda v: v['target'].update(baseline='other'),
             lambda v: v.update(sqlSha256='a' * 64),
-            lambda v: v.update(chains=[]),
-            lambda v: v['chains']['0.62.0'].append(dict(edge)),
-            lambda v: v['chains']['0.62.0'][0].update(kind='COMPATIBLE'),
-            lambda v: v['chains']['0.62.0'][0].update(migrationName='other'),
-            lambda v: v['chains']['0.62.0'][0].update(sqlSha256='a' * 64),
+            lambda v: v.update(chain=[]),
+            lambda v: v['chain'].append(dict(edge)),
+            lambda v: v['chain'][0].update(kind='COMPATIBLE'),
+            lambda v: v['chain'][0].update(migrationName='other'),
+            lambda v: v['chain'][0].update(sqlSha256='a' * 64),
         ]
         for index, change in enumerate(changes):
             changed = copy.deepcopy(value)

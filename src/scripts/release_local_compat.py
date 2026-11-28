@@ -18,6 +18,8 @@ TREE_SCHEMA = 'G7-GREENFIELD-UNIFIED-TREE-20261113-1'
 TREE_TABLES = frozenset(('TreeFolder', 'TreeMembership', 'TreeAudit'))
 TREE_MIGRATION = '202611130001_unified_tree'
 TREE_BASELINE = '202611130002_greenfield_unified_tree_baseline'
+TREE_UPGRADE_VERSIONS = ('0.61.0', '0.61.1', '0.62.0', '0.63.0', '0.63.1')
+TREE_UPGRADE_KINDS = ('COMPATIBLE', 'COMPATIBLE', 'MIGRATION', 'COMPATIBLE')
 
 
 class Incompatible(Exception):
@@ -127,40 +129,47 @@ def candidate_inspection(volume, record, script):
 def tree_contract(record, from_version):
     # Resolve bundled reviewed declarations in the source-bound image, rather
     # than trusting a plan's self-reported migration name or an external JSON.
+    to_version = record['version']
+    need(from_version in TREE_UPGRADE_VERSIONS[:3]
+         and to_version in TREE_UPGRADE_VERSIONS[3:], 'CLONE_TREE_CONTRACT')
+    start = TREE_UPGRADE_VERSIONS.index(from_version)
+    end = TREE_UPGRADE_VERSIONS.index(to_version)
     script = r"""
 import {createHash} from 'node:crypto';
 import {GREENFIELD_UPGRADE_REGISTRY as registry,resolveUpgradeChain} from '/app/src/server/g7-operational/greenfield-upgrade-registry.ts';
 import {TREE_MIGRATION_NAME,TREE_MIGRATION_SQL,TREE_MIGRATION_CHECKSUM} from '/app/src/server/g7-operational/tree-ddl.ts';
-const target=registry.releases.find(r=>r.version==='0.63.0');
-const chains=Object.fromEntries(['0.61.0','0.61.1','0.62.0'].map(v=>[v,resolveUpgradeChain(registry,v,'0.63.0').map(e=>({from:e.from,to:e.to,kind:e.kind,migrationName:e.migrationName??null,migrationChecksum:e.migrationChecksum??null,sqlSha256:e.sqlSha256??null,actualSqlSha256:e.sql?createHash('sha256').update(e.sql).digest('hex'):null}))]));
-process.stdout.write(JSON.stringify({target,chains,migrationName:TREE_MIGRATION_NAME,migrationChecksum:TREE_MIGRATION_CHECKSUM,sqlSha256:createHash('sha256').update(TREE_MIGRATION_SQL).digest('hex')}));
+const [from,to]=__REVIEWED_VERSIONS__;
+const target=registry.releases.find(r=>r.version===to);
+const chain=resolveUpgradeChain(registry,from,to).map(e=>({
+  from:e.from,to:e.to,kind:e.kind,migrationName:e.migrationName??null,
+  migrationChecksum:e.migrationChecksum??null,sqlSha256:e.sqlSha256??null,
+  actualSqlSha256:e.sql?createHash('sha256').update(e.sql).digest('hex'):null,
+}));
+process.stdout.write(JSON.stringify({target,chain,migrationName:TREE_MIGRATION_NAME,migrationChecksum:TREE_MIGRATION_CHECKSUM,sqlSha256:createHash('sha256').update(TREE_MIGRATION_SQL).digest('hex')}));
 """
+    script = script.replace('__REVIEWED_VERSIONS__', json.dumps([from_version, to_version]))
     value = candidate_inspection(None, record, script)
     target = value.get('target', {})
     checksum = value.get('migrationChecksum')
-    need(type(target) is dict and target.get('version') == '0.63.0'
+    need(type(target) is dict and target.get('version') == to_version
          and target.get('schemaId') == TREE_SCHEMA and target.get('baseline') == TREE_BASELINE
          and re.fullmatch('[a-f0-9]{64}', str(target.get('checksum', '')))
          and value.get('migrationName') == TREE_MIGRATION
          and type(checksum) is str and re.fullmatch('[a-f0-9]{64}', checksum)
          and value.get('sqlSha256') == checksum, 'CLONE_TREE_CONTRACT')
-    versions = ['0.61.0', '0.61.1', '0.62.0', '0.63.0']
-    need(from_version in versions[:-1], 'CLONE_TREE_CONTRACT')
-    chains = value.get('chains')
-    need(type(chains) is dict, 'CLONE_TREE_CONTRACT')
-    chain = chains.get(from_version)
-    start = versions.index(from_version)
-    need(type(chain) is list and len(chain) == 3 - start, 'CLONE_TREE_CONTRACT')
+    chain = value.get('chain')
+    need(type(chain) is list and len(chain) == end - start, 'CLONE_TREE_CONTRACT')
     for index, edge in enumerate(chain, start):
-        need(type(edge) is dict and edge.get('from') == versions[index]
-             and edge.get('to') == versions[index + 1], 'CLONE_TREE_CONTRACT')
-        if index == 2:
-            need(edge.get('kind') == 'MIGRATION' and edge.get('migrationName') == TREE_MIGRATION
+        kind = TREE_UPGRADE_KINDS[index]
+        need(type(edge) is dict and edge.get('from') == TREE_UPGRADE_VERSIONS[index]
+             and edge.get('to') == TREE_UPGRADE_VERSIONS[index + 1]
+             and edge.get('kind') == kind, 'CLONE_TREE_CONTRACT')
+        if kind == 'MIGRATION':
+            need(edge.get('migrationName') == TREE_MIGRATION
                  and edge.get('migrationChecksum') == edge.get('sqlSha256')
                  == edge.get('actualSqlSha256') == checksum, 'CLONE_TREE_CONTRACT')
         else:
-            need(edge.get('kind') == 'COMPATIBLE'
-                 and all(edge.get(key) is None for key in
+            need(all(edge.get(key) is None for key in
                          ('migrationName', 'migrationChecksum', 'sqlSha256', 'actualSqlSha256')),
                  'CLONE_TREE_CONTRACT')
     return {'migrationChecksum': checksum, 'steps': [edge['kind'] for edge in chain]}
@@ -312,24 +321,30 @@ def prove(proof_path: str, build_record: dict) -> dict:
         need(type(plan) is dict and plan.get('from') == before['logical']['install']['version']
              and plan.get('to') == build_record['version']
              and plan.get('from') != plan.get('to'), 'CLONE_REGISTRY_EDGE')
-        tree_migration = build_record['version'] == '0.63.0'
+        from_version, to_version = plan['from'], plan['to']
+        tree_release = to_version in TREE_UPGRADE_VERSIONS[3:]
+        tree_migration = tree_release and from_version in TREE_UPGRADE_VERSIONS[:3]
         contract, old_history = None, None
         if tree_migration:
-            source_steps = {'0.61.0': ['COMPATIBLE', 'COMPATIBLE', 'MIGRATION'],
-                            '0.61.1': ['COMPATIBLE', 'MIGRATION'], '0.62.0': ['MIGRATION']}
+            start = TREE_UPGRADE_VERSIONS.index(from_version)
+            end = TREE_UPGRADE_VERSIONS.index(to_version)
             need(plan.get('state') == 'UPGRADE_MIGRATION_REQUIRED'
-                 and plan.get('from') in source_steps and steps == source_steps[plan['from']]
+                 and steps == list(TREE_UPGRADE_KINDS[start:end])
                  and plan.get('requiresApproval') is True
                  and type(plan.get('planId')) is str
                  and re.fullmatch('[a-f0-9]{64}', plan['planId'])
                  and before['logical']['install']['schemaId'] == CPU_SCHEMA,
                  'CLONE_REGISTRY_EDGE')
             assert_owned_clone(volume, proof)
-            contract = tree_contract(build_record, plan['from'])
+            contract = tree_contract(build_record, from_version)
             need(contract['steps'] == steps, 'CLONE_TREE_CONTRACT')
             old_history = history_snapshot(volume, build_record)
             upgraded = migrator(volume, build_record, 'apply', approve_plan=plan['planId'])
         else:
+            if tree_release:
+                need(from_version == '0.63.0' and to_version == '0.63.1'
+                     and before['logical']['install']['schemaId'] == TREE_SCHEMA
+                     and steps == ['COMPATIBLE'], 'CLONE_REGISTRY_EDGE')
             need(plan.get('state') == 'UPGRADE_COMPATIBLE'
                  and type(steps) is list and 1 <= len(steps) <= 32
                  and all(type(step) is str and step == 'COMPATIBLE' for step in steps)

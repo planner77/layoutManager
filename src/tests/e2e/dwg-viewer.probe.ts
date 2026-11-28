@@ -93,6 +93,9 @@ test("TC-E2E-002/DWG-001/003: registered DWG uses its own adapter, controls and 
   await expect(
     page.getByRole('menuitemradio', { name: 'three-dxf-viewer', exact: true }),
   ).toHaveCount(0);
+  const background = page.getByTestId('viewer-menu-canvas-background');
+  await expect(background).toHaveAttribute('aria-disabled', 'true');
+  await expect(background).toHaveAccessibleDescription('DWG Viewer에서는 배경색 설정을 지원하지 않습니다.');
   await clickViewerCommand(page, 'view', '전체 화면 종료');
   let metric = JSON.parse(
     (await page.getByTestId("viewer-metric").textContent())!,

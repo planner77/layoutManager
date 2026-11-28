@@ -35,13 +35,13 @@ for (const renderer of ['dxf-viewer', 'three-dxf-viewer'] as const) {
     await openViewerMenu(page, 'view');
     await expect(page.getByRole('menuitem', { name: '브라우저 전체 화면' })).toBeVisible();
     await openViewerMenu(page, 'work');
+    // #201 lets both DXF renderers open the browsing panel.
+    await expect(page.getByTestId('viewer-menu-outline-tree')).toBeEnabled();
     if(renderer==='three-dxf-viewer'){
       // S5 normal render work and APP_CREATED lists do not require DXF Handles.
       await expect(page.getByTestId('viewer-menu-outline-tool')).toBeEnabled();
-      await expect(page.getByTestId('viewer-menu-outline-tree')).toBeEnabled();
     }else{
       await expect(page.getByTestId('viewer-menu-outline-tool')).toBeDisabled();
-      await expect(page.getByTestId('viewer-menu-outline-tree')).toBeDisabled();
     }
     await expect(page.getByTestId('viewer-menu-outline-types')).toBeDisabled();
     // ViewerCommandMenus omits aria-disabled for enabled commands.

@@ -9,7 +9,7 @@ import {SCENE_BUILD_JOB_MIGRATION_SQL, SCENE_JOB_MIGRATION_NAME,
 
 describe('#218/#225 Scene v2 → durable Job forward G7 release',()=>{
   test('0.60.0 remains immutable and 0.61.0 is a separate reviewed CPU migration',()=>{
-    expect(packageInfo.version).toBe('0.63.0');
+    expect(packageInfo.version).toBe('0.63.1');
     expect(lock.version).toBe(packageInfo.version);
     expect(lock.packages[''].version).toBe(packageInfo.version);
     const previous=registry.releases.find(r=>r.version==='0.58.1')!;
@@ -40,6 +40,10 @@ describe('#218/#225 Scene v2 → durable Job forward G7 release',()=>{
     expect(v62).toEqual({...v61,version:'0.62.0'});
     expect(next.schemaId).not.toBe(v62.schemaId);
     expect(resolveUpgradeChain(registry,'0.62.0','0.63.0')).toMatchObject([{kind:'MIGRATION'}]);
+    const v63=registry.releases.find(r=>r.version==='0.63.0')!;
+    expect(next).toEqual({...v63,version:'0.63.1'});
+    expect(resolveUpgradeChain(registry,'0.63.0','0.63.1'))
+      .toEqual([{from:'0.63.0',to:'0.63.1',kind:'COMPATIBLE'}]);
     expect(resolveUpgradeChain(registry,'0.61.1','0.62.0'))
       .toEqual([{from:'0.61.1',to:'0.62.0',kind:'COMPATIBLE'}]);
     expect(resolveUpgradeChain(registry,'0.61.0','0.61.1'))

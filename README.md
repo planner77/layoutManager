@@ -2,6 +2,8 @@
 
 공장·설비 DXF/DWG 도면을 등록하고 Location별로 검색·버전 관리하는 내부 웹 뷰어입니다. DXF는 dxf-viewer와 three-dxf-viewer를 지원합니다. DWG는 libredwg-web으로 지원 범위의 엔티티를 표시합니다. Viewer·지원 형식·권한의 구체 경계는 [요구사항](out/Requirements.md)과 [구조](out/Architecture.md)를 확인하세요.
 
+Three DXF에서 **보기 → 배경색 설정**을 열어 색상 선택기, 팔레트, 6자리 HEX를 사용합니다. 같은 브라우저 프로필의 이 사이트에서 모든 Three DXF 도면과 Version에 적용합니다. **기본 검정 복원**으로 초기화할 수 있습니다. 다른 브라우저나 기기로 설정이 동기화되지 않습니다. [적용 범위와 검증 기록](out/IssueEvidence/206.md)
+
 ## 개발 시작
 
 Node 22.14 이상 23 미만, Python 3.12, 필요한 경우 격리 Docker와 Playwright Chromium을 사용합니다. 앱은 `src/`에 있습니다. 먼저 [개발 규칙](AGENTS.md)과 [환경 및 실행 안내](out/Operation.md)를 읽으세요. 개발용 DB/CAD 저장 경로는 운영 자원과 분리합니다.

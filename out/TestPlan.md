@@ -32,6 +32,10 @@
 
 ## TP-215-206 (2026-11-12)
 
+후속 #206 시험은 [HEX 입력과 터치 닫기 보완](Issues215-206.md#206-hex-입력과-터치-닫기-보완)의 항목을 적용한다. 단위 색상·Manager 검사, 실제 Three DXF Canvas/Scene·export, #126/#127/#138과 DWG를 관련 회귀로 확인한다. 실제 결과는 [#206 증거](IssueEvidence/206.md)에 추가한다.
+
+#126의 지연 로딩 전환 뒤에도 대체 렌더러의 배경색 메뉴가 비활성이고 사유가 있는지 검증한다. #38의 대체 DXF에는 #201의 탐색 허용과 외곽선 생성 제한을 각각 적용한다.
+
 [Issues215-206](Issues215-206.md)의 T215-01~04, T206-01~05, T-COMBINED가 시험 계약이다. 최종 controlled-clock frozen high-risk verifier `issue-215-20261112T041239-8277e5bf5269`는 **21/21 PASS**, stale=false로 완료됐다. native-clock 실패와 그 뒤 승인된 기존 disposable monotonic fixture 검증은 구분하여 기록하며, AC별 지원/부분 범위는 [TestReport U-ISSUES-215-206-20261112](TestReport.md#u-issues-215-206-20261112), 두 이슈의 증거는 [IssueEvidence/215](IssueEvidence/215.md) 및 [IssueEvidence/206](IssueEvidence/206.md)에서 확인한다. 실제 Ctrl+Plus 브라우저 확대, 현장 CAD/GPU, GHCR·운영 배포는 미검증이다.
 
 ## #282 로컬 3-role 출고 (2026-11-11)

@@ -4083,3 +4083,79 @@ Root의39f8c39 archive build는 보안 finding 후13:18:54UTC 의도적으로 �
 - 게시 전 읽기 전용 preflight 완료 뒤에도 #201의 GHCR Candidate/final 게시 및 원격 graph/pull smoke는 실제 Owner GO 전 NOT RUN이다. 복구 사본 READY 0과 실제 과거 운영 #206 비교·현장 로그인·off-host 복구 미실행의 한계는 [#201 최종 증거](IssueEvidence/201.md#게시-전-owner-승인-대기)에 남겼다.
 
 - 새 승인 계획의 Candidate 및 final은 VERIFIED까지 완료했다. 과거 HALT 시도를 승격하거나 재개하지 않았다. [정확 게시 증거](IssueEvidence/201.md#2026-11-28--실제-owner-승인과-0630-게시)
+
+## 2026-11-28 — #206 입력 및 터치 재현
+
+- **LM206-HEX-ALPHA-TRUNCATION.** 기준 Main 빌드의 Playwright T206에서 8자리 HEX를 붙여넣었을 때 오류를 기다리다 실패했다. 화면 snapshot에 잘린 RGB `#0956ab`가 현재 색으로 기록됐다. `maxLength`를 제거하고 전체 입력을 검증하며 오류를 입력란과 연결한다. 원본 로그는 `data/issue206/baseline-browser.log`에 있다.
+- **LM206-TOUCH-BACKDROP-NAVIGATION.** 첫 보완 빌드의 320px 터치 시험에서 배경 탭 후 주소가 `/`로 바뀌고 보기 트리거를 찾지 못했다. PointerDown 대신 배경 click에서 닫도록 수정했다. 같은 실행에서 비활성 사유 두 건은 버튼 본문을 찾는 assertion이 실패했다. DOM의 연결된 설명을 확인해 검사 대상을 accessible description으로 바로잡았다. 최초 실행은 `data/issue206/target-browser.log`에 있다.
+- 0.63.1 호환 경로 시험은 마지막 네 단계만 검사하던 fixture 1건에서 실패했다. 새 동일 스키마 PATCH edge를 포함한 실제 다섯 단계 순서를 기대하도록 보완했다. 최초 결과는 `data/issue206/target-unit.log`에 있다. [#206 보완 근거](IssueEvidence/206.md#2026-11-28--main-재개와-보완)
+- 첫 고위험 실행 `issue-206-20261128T065944-55b0975a084f`에서 통합 63건 중 Worker detached CLI가 예상 PUBLISHED 대신 IDLE을 반환한 1건이 실패했다. 원인은 확인되지 않았다. Worker 단독 재시험 2/2와 후속 전체 통합 63/63은 통과했다. 초기 FAIL은 보존한다.
+- 두 번째 실행 `issue-206-20261128T070513-d31a21e6daf1`의 선택 브라우저 41/42에서 기존 #38의 대체 DXF 외곽선 목록 비활성 기대가 실패했다. #201부터 두 DXF 렌더러는 탐색 메뉴를 열 수 있으므로 해당 시험을 현재 계약에 맞추었다. 대체 DXF의 외곽선 생성과 레이어 기능 비활성 검사는 유지한다.
+- Chromium 실제 탭 확대의 초기 fixture에서 3회 service worker 대기가 종료됐다. Playwright config가 headless shell 실행 경로를 상속한 상태였다. 확장 사용이 가능한 전체 Chromium 실행 경로를 명시한 뒤 실제 200%와 키보드 시험이 통과했다. 최초 로그는 `data/issue206/retest-browser.log`, `zoom.log`, `zoom2.log`에 있다. 재시험은 `zoom3.log`에 있다.
+- 세 번째 실행 `issue-206-20261128T071606-1fef69609d7c`의 선택 브라우저 40/42에서 포커스와 목록 locator 2건이 실패했다. 200% 시험은 기본 레이어 Drawer의 Escape 닫기 뒤 예약된 작업 버튼 포커스 복귀와 시험의 프로그램 포커스가 겹쳤다. 실제 작업 버튼 복귀를 확인하고 Shift+Tab으로 보기 메뉴로 이동한다. TC-124-LAYOUT의 페이지 전체 텍스트 조회는 스트리밍 DOM에 같은 문구가 두 번 있을 때 실패했다. 검색 form에서 추가 필터를 찾도록 범위를 명시한다.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T065944-55b0975a084f` · `affected-integration` · `FAIL` · code `1` · module `affected-integration` · cause UNKNOWN · fix pending fingerprint `1dd8d0c7454cede0f0c586fffd826ab4faa5d272d26916f6eda8e39ea43f5dc1` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T065944-55b0975a084f` · `worker-release-contract` · `NOT RUN` · code `None` · module `worker-release-contract` · cause UNKNOWN · fix pending fingerprint `1dd8d0c7454cede0f0c586fffd826ab4faa5d272d26916f6eda8e39ea43f5dc1` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T065944-55b0975a084f` · `recovery-contract` · `NOT RUN` · code `None` · module `recovery-contract` · cause UNKNOWN · fix pending fingerprint `1dd8d0c7454cede0f0c586fffd826ab4faa5d272d26916f6eda8e39ea43f5dc1` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T065944-55b0975a084f` · `build` · `NOT RUN` · code `None` · module `build` · cause UNKNOWN · fix pending fingerprint `1dd8d0c7454cede0f0c586fffd826ab4faa5d272d26916f6eda8e39ea43f5dc1` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T065944-55b0975a084f` · `g7-browser` · `NOT RUN` · code `None` · module `g7-browser` · cause UNKNOWN · fix pending fingerprint `1dd8d0c7454cede0f0c586fffd826ab4faa5d272d26916f6eda8e39ea43f5dc1` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T065944-55b0975a084f` · `scene-browser` · `NOT RUN` · code `None` · module `scene-browser` · cause UNKNOWN · fix pending fingerprint `1dd8d0c7454cede0f0c586fffd826ab4faa5d272d26916f6eda8e39ea43f5dc1` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T065944-55b0975a084f` · `selected-browser` · `NOT RUN` · code `None` · module `selected-browser` · cause UNKNOWN · fix pending fingerprint `1dd8d0c7454cede0f0c586fffd826ab4faa5d272d26916f6eda8e39ea43f5dc1` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T065944-55b0975a084f` · `app-smoke` · `NOT RUN` · code `None` · module `app-smoke` · cause UNKNOWN · fix pending fingerprint `1dd8d0c7454cede0f0c586fffd826ab4faa5d272d26916f6eda8e39ea43f5dc1` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T065944-55b0975a084f` · `g7-policy` · `NOT RUN` · code `None` · module `g7-policy` · cause UNKNOWN · fix pending fingerprint `1dd8d0c7454cede0f0c586fffd826ab4faa5d272d26916f6eda8e39ea43f5dc1` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T065944-55b0975a084f` · `g7-upgrade-policy` · `NOT RUN` · code `None` · module `g7-upgrade-policy` · cause UNKNOWN · fix pending fingerprint `1dd8d0c7454cede0f0c586fffd826ab4faa5d272d26916f6eda8e39ea43f5dc1` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T065944-55b0975a084f` · `oci-negative` · `NOT RUN` · code `None` · module `oci-negative` · cause UNKNOWN · fix pending fingerprint `1dd8d0c7454cede0f0c586fffd826ab4faa5d272d26916f6eda8e39ea43f5dc1` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T065944-55b0975a084f` · `docker-roles` · `NOT RUN` · code `None` · module `docker-roles` · cause UNKNOWN · fix pending fingerprint `1dd8d0c7454cede0f0c586fffd826ab4faa5d272d26916f6eda8e39ea43f5dc1` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T065944-55b0975a084f` · `recovery-docker` · `NOT RUN` · code `None` · module `recovery-docker` · cause UNKNOWN · fix pending fingerprint `1dd8d0c7454cede0f0c586fffd826ab4faa5d272d26916f6eda8e39ea43f5dc1` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T065944-55b0975a084f` · `scene-worker-integration` · `NOT RUN` · code `None` · module `scene-worker-integration` · cause UNKNOWN · fix pending fingerprint `1dd8d0c7454cede0f0c586fffd826ab4faa5d272d26916f6eda8e39ea43f5dc1` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T065944-55b0975a084f` · `scene-worker-oci` · `NOT RUN` · code `None` · module `scene-worker-oci` · cause UNKNOWN · fix pending fingerprint `1dd8d0c7454cede0f0c586fffd826ab4faa5d272d26916f6eda8e39ea43f5dc1` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T070513-d31a21e6daf1` · `selected-browser` · `FAIL` · code `1` · module `selected-browser` · cause UNKNOWN · fix pending fingerprint `4f58b32224e6646c1ca744819d2e725f495b087269b6e95d21242bbc0216d190` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T070513-d31a21e6daf1` · `app-smoke` · `NOT RUN` · code `None` · module `app-smoke` · cause UNKNOWN · fix pending fingerprint `4f58b32224e6646c1ca744819d2e725f495b087269b6e95d21242bbc0216d190` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T070513-d31a21e6daf1` · `g7-policy` · `NOT RUN` · code `None` · module `g7-policy` · cause UNKNOWN · fix pending fingerprint `4f58b32224e6646c1ca744819d2e725f495b087269b6e95d21242bbc0216d190` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T070513-d31a21e6daf1` · `g7-upgrade-policy` · `NOT RUN` · code `None` · module `g7-upgrade-policy` · cause UNKNOWN · fix pending fingerprint `4f58b32224e6646c1ca744819d2e725f495b087269b6e95d21242bbc0216d190` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T070513-d31a21e6daf1` · `oci-negative` · `NOT RUN` · code `None` · module `oci-negative` · cause UNKNOWN · fix pending fingerprint `4f58b32224e6646c1ca744819d2e725f495b087269b6e95d21242bbc0216d190` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T070513-d31a21e6daf1` · `docker-roles` · `NOT RUN` · code `None` · module `docker-roles` · cause UNKNOWN · fix pending fingerprint `4f58b32224e6646c1ca744819d2e725f495b087269b6e95d21242bbc0216d190` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T070513-d31a21e6daf1` · `recovery-docker` · `NOT RUN` · code `None` · module `recovery-docker` · cause UNKNOWN · fix pending fingerprint `4f58b32224e6646c1ca744819d2e725f495b087269b6e95d21242bbc0216d190` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T070513-d31a21e6daf1` · `scene-worker-integration` · `NOT RUN` · code `None` · module `scene-worker-integration` · cause UNKNOWN · fix pending fingerprint `4f58b32224e6646c1ca744819d2e725f495b087269b6e95d21242bbc0216d190` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T070513-d31a21e6daf1` · `scene-worker-oci` · `NOT RUN` · code `None` · module `scene-worker-oci` · cause UNKNOWN · fix pending fingerprint `4f58b32224e6646c1ca744819d2e725f495b087269b6e95d21242bbc0216d190` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T071606-1fef69609d7c` · `selected-browser` · `FAIL` · code `1` · module `selected-browser` · cause UNKNOWN · fix pending fingerprint `bab8ea62ce7e7deeb05e65af9a67ce361d34fa97ad1ba12faa168c3d1ab6c5f5` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T071606-1fef69609d7c` · `app-smoke` · `NOT RUN` · code `None` · module `app-smoke` · cause UNKNOWN · fix pending fingerprint `bab8ea62ce7e7deeb05e65af9a67ce361d34fa97ad1ba12faa168c3d1ab6c5f5` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T071606-1fef69609d7c` · `g7-policy` · `NOT RUN` · code `None` · module `g7-policy` · cause UNKNOWN · fix pending fingerprint `bab8ea62ce7e7deeb05e65af9a67ce361d34fa97ad1ba12faa168c3d1ab6c5f5` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T071606-1fef69609d7c` · `g7-upgrade-policy` · `NOT RUN` · code `None` · module `g7-upgrade-policy` · cause UNKNOWN · fix pending fingerprint `bab8ea62ce7e7deeb05e65af9a67ce361d34fa97ad1ba12faa168c3d1ab6c5f5` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T071606-1fef69609d7c` · `oci-negative` · `NOT RUN` · code `None` · module `oci-negative` · cause UNKNOWN · fix pending fingerprint `bab8ea62ce7e7deeb05e65af9a67ce361d34fa97ad1ba12faa168c3d1ab6c5f5` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T071606-1fef69609d7c` · `docker-roles` · `NOT RUN` · code `None` · module `docker-roles` · cause UNKNOWN · fix pending fingerprint `bab8ea62ce7e7deeb05e65af9a67ce361d34fa97ad1ba12faa168c3d1ab6c5f5` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T071606-1fef69609d7c` · `recovery-docker` · `NOT RUN` · code `None` · module `recovery-docker` · cause UNKNOWN · fix pending fingerprint `bab8ea62ce7e7deeb05e65af9a67ce361d34fa97ad1ba12faa168c3d1ab6c5f5` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T071606-1fef69609d7c` · `scene-worker-integration` · `NOT RUN` · code `None` · module `scene-worker-integration` · cause UNKNOWN · fix pending fingerprint `bab8ea62ce7e7deeb05e65af9a67ce361d34fa97ad1ba12faa168c3d1ab6c5f5` · retest pending.
+
+- Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T071606-1fef69609d7c` · `scene-worker-oci` · `NOT RUN` · code `None` · module `scene-worker-oci` · cause UNKNOWN · fix pending fingerprint `bab8ea62ce7e7deeb05e65af9a67ce361d34fa97ad1ba12faa168c3d1ab6c5f5` · retest pending.

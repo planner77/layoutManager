@@ -16,6 +16,8 @@ Tree의 header preflight는 optional expected actor와 CSRF를 동일 실제 ses
 
 공통 서버 상태 provider와 두 header 표시, 이벤트 기반 재검증, presentation-only Manager 배경 capability 및 canonical/export material 분리를 사용한다. 구체 설계·기존 session idle touch 관측·Scene restore 경계는 [Issues215-206](Issues215-206.md)가 정본이다.
 
+배경색 대화상자는 입력 길이 제한을 두지 않고 전체 HEX 입력을 정규화 함수에 전달한다. 배경 클릭·탭이 완료된 시점에 닫아 뒤에 있는 링크와 Canvas가 같은 입력을 받지 않도록 한다. [#206 보완 설계](Issues215-206.md#206-hex-입력과-터치-닫기-보완)
+
 ## #282 로컬 3-role 출고 (2026-11-11)
 
 `release_local.py`는 source/proof·승인·단계 orchestration, `release_local_oci.py`는 raw OCI graph 검증, `release_local_registry.py`는 고정 GHCR transport·durable journal, `release_local_compat.py`는 소유 clone 호환성 시험을 담당한다. `verify_local_recovery.py`는 #283 locator 입력의 PASS를 신뢰하지 않고 sealed bytes·동일 helper fingerprint·fresh restore를 재검증한다. 기존 raw graph/transport 검사 재사용과 경계의 정본은 [Issue282](Issue282.md). 앱/DB schema 변경 없음.

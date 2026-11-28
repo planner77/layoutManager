@@ -1,23 +1,26 @@
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
+import {CANVAS_BACKGROUND_KEY} from '../../features/cad-viewer/canvas-background';
 import {masterFields} from './master-helper';
 import {clickViewerCommand,clickViewerTestCommand,openViewerMenu} from './viewer-menu-helper';
 
 const dxf='0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0\n20\n0\n11\n100\n21\n100\n0\nENDSEC\n0\nEOF\n';
 
-async function exportCanonical(page:import('@playwright/test').Page){
+async function exportCanonical(page:import('@playwright/test').Page, format: 'glb' | 'gltf'){
   await clickViewerCommand(page,'drawing','GLB/glTF 내보내기');
   const dialog=page.getByTestId('cad-exchange-dialog');await expect(dialog).toBeVisible();
+  await dialog.getByRole('combobox',{name:'형식',exact:true}).selectOption(format);
   await dialog.getByRole('combobox',{name:'원본 단위'}).selectOption({label:'mm (0.001m)'});
   await dialog.getByTestId('cad-exchange-review').click();
   await expect(dialog.getByTestId('cad-exchange-preview')).toBeVisible();
   const ack=dialog.getByTestId('cad-exchange-partial-ack');if(await ack.count())await ack.check();
   const pending=page.waitForEvent('download');await dialog.getByTestId('cad-exchange-download').click();
   const download=await pending;const bytes=await readFile((await download.path())!);
-  const chunkLength=bytes.readUInt32LE(12);
-  const json=JSON.parse(bytes.subarray(20,20+chunkLength).toString('utf8')) as Record<string,unknown>;
+  expect(download.suggestedFilename()).toMatch(new RegExp(`\\.${format}$`));
+  if(format==='glb')expect(bytes.subarray(0,4).toString('ascii')).toBe('glTF');
+  else expect(JSON.parse(bytes.toString('utf8')).asset.version).toBe('2.0');
   await dialog.getByRole('button',{name:'취소 / 닫기'}).click();
-  return {materials:json.materials,meshes:json.meshes,accessors:json.accessors,binary:bytes.subarray(28+chunkLength).toString('hex')};
+  return bytes;
 }
 
 test('T215-02/03 shared status is server-derived, OFF skips session and focus revalidates without polling',async({page})=>{
@@ -120,14 +123,38 @@ test('T206-01/02/04 Three DXF background changes real canvas pixels in place and
   };
   const black=await sample();expect(black.every(channel=>channel<25)).toBe(true);
   expect(await contrastPixels(true)).toBeGreaterThan(10);
-  const originalExport=await exportCanonical(page);
+  const originalGlb=await exportCanonical(page,'glb');
+  const originalGltf=await exportCanonical(page,'gltf');
   await openViewerMenu(page,'view');await page.getByTestId('viewer-menu-canvas-background').click();
   const dialog=page.getByTestId('canvas-background-dialog');await expect(dialog).toBeVisible();
   await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
   await expect(dialog.getByLabel('Canvas 배경색 선택')).toBeFocused();
   await page.keyboard.press('Shift+Tab');await expect(dialog.getByRole('button',{name:'닫기'})).toBeFocused();
   await page.keyboard.press('Tab');await expect(dialog.getByLabel('Canvas 배경색 선택')).toBeFocused();
-  await dialog.getByLabel('HEX 색상').fill('#ffffff');
+  await dialog.getByRole('button',{name:'팔레트 7 #173e35'}).click();
+  await dialog.getByRole('button',{name:'닫기'}).click();
+  const green = await sample();
+  expect(green).toEqual([23,62,53]);
+  const savedColor = () => page.evaluate(key => localStorage.getItem(key), CANVAS_BACKGROUND_KEY);
+  expect(await savedColor()).toBe('#173e35');
+  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+  await page.evaluate(() => navigator.clipboard.writeText('#0956ab99'));
+  await openViewerMenu(page,'view');
+  await page.getByTestId('viewer-menu-canvas-background').click();
+  const hex = dialog.getByLabel('HEX 색상');
+  await hex.press('ControlOrMeta+a');
+  await hex.press('ControlOrMeta+v');
+  await expect(hex).toHaveValue('#0956ab99');
+  await expect(hex).toHaveAttribute('aria-invalid', 'true');
+  await expect(dialog.getByRole('alert')).toContainText('마지막 유효색');
+  await expect(dialog.getByRole('status')).toHaveText('#173e35');
+  await dialog.getByRole('button',{name:'닫기'}).click();
+  expect(await sample()).toEqual(green);
+  expect(await savedColor()).toBe('#173e35');
+  await openViewerMenu(page,'view');
+  await page.getByTestId('viewer-menu-canvas-background').click();
+  await hex.fill('#ffffff');
+  await expect(hex).toHaveAttribute('aria-invalid', 'false');
   await expect(dialog.getByText('현재 색상:')).toContainText('#ffffff');
   await dialog.getByRole('button',{name:'닫기'}).click();
   const white=await sample();expect(white.every(channel=>channel>230)).toBe(true);
@@ -142,8 +169,12 @@ test('T206-01/02/04 Three DXF background changes real canvas pixels in place and
   await expect(dialog).toContainText('#000000');
   for(let i=0;i<20;i++)await dialog.getByLabel('HEX 색상').fill(i%2?'#262626':'#ffffff');
   await dialog.getByRole('button',{name:'닫기'}).click();
-  expect(await exportCanonical(page)).toEqual(originalExport);
+  expect((await exportCanonical(page,'glb')).equals(originalGlb)).toBe(true);
+  expect((await exportCanonical(page,'gltf')).equals(originalGltf)).toBe(true);
   expect(sourceGets).toBe(beforeGets);
+  const original=await request.get(`/api/cad-files/${file.id}/content`);
+  expect(original.ok()).toBe(true);
+  expect(await original.body()).toEqual(Buffer.from(dxf));
   expect(await canvas.getAttribute('data-background-test')).toBe('same-canvas');
   expect(await canvas.evaluate(node=>(node as HTMLCanvasElement).getContext('webgl2')===Reflect.get(window,'__backgroundGl'))).toBe(true);
   await page.reload();

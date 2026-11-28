@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { masterFields } from './master-helper';
+import { openViewerMenu } from './viewer-menu-helper';
 
 const drawing=Buffer.from('0\nSECTION\n2\nENTITIES\n0\nLINE\n5\nA1\n8\nEQUIP\n10\n0\n20\n0\n11\n100\n21\n100\n0\nENDSEC\n0\nEOF\n');
 async function createDrawing(request: APIRequestContext, name:string, description='설비 배치\n검토 도면', drawingName=name, source=drawing) {
@@ -101,31 +102,34 @@ test('TC-124-LAYOUT: home controls stay available after scrolling, mobile advanc
   const file=await createDrawing(request,'home-'+Date.now());
   await page.goto('/?versions=all&filename=home-&pageSize=50');
   await expect(page.getByRole('heading',{name:'CAD 도면 목록'})).toBeVisible();
-  await expect(page.getByRole('form',{name:'도면 검색'}).getByLabel('파일명')).toHaveValue('home-');
+  const search = page.getByRole('form', { name: '도면 검색' });
+  const advanced = search.getByText('추가 필터', { exact: true });
+  const format = search.getByLabel('파일 형식');
+  await expect(search.getByRole('textbox', { name: '파일명', exact: true })).toHaveValue('home-');
   await page.setViewportSize({width:320,height:640});
-  await expect(page.getByText('추가 필터')).toBeVisible();
-  await page.getByText('추가 필터').click();
-  await page.getByRole('form',{name:'도면 검색'}).getByLabel('파일 형식').selectOption('DXF');
-  await page.getByText('추가 필터').click();
-  await expect(page.getByRole('form',{name:'도면 검색'}).getByLabel('파일 형식')).toHaveValue('DXF');
+  await expect(advanced).toBeVisible();
+  await advanced.click();
+  await format.selectOption('DXF');
+  await advanced.click();
+  await expect(format).toHaveValue('DXF');
   await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
   await expect(page.getByRole('heading',{name:'CAD 도면 목록'})).toBeInViewport();
   await expect(page.getByRole('button',{name:'현재 버전만 표시'})).toBeInViewport();
   await expect(page.getByRole('link',{name:'도면 보기'}).first()).toBeVisible();
-  await page.getByText('추가 필터').click();
-  await page.getByRole('form',{name:'도면 검색'}).getByRole('button',{name:'검색'}).click();
+  await advanced.click();
+  await search.getByRole('button',{name:'검색'}).click();
   await expect(page).toHaveURL(/format=DXF/);
   await page.getByRole('link',{name:'초기화'}).click();
-  await expect(page.getByRole('form',{name:'도면 검색'}).getByLabel('파일명')).toHaveValue('');
-  await page.getByText('추가 필터').click();
-  await expect(page.getByRole('form',{name:'도면 검색'}).getByLabel('파일 형식')).toHaveValue('');
+  await expect(search.getByRole('textbox', { name: '파일명', exact: true })).toHaveValue('');
+  await advanced.click();
+  await expect(format).toHaveValue('');
   await expect(page.getByRole('button',{name:'현재 버전만 표시'})).toHaveAttribute('aria-pressed','true');
   await page.goBack();
-  await expect(page.getByRole('form',{name:'도면 검색'}).getByLabel('파일명')).toHaveValue('home-');
-  await page.getByText('추가 필터').click();
-  await expect(page.getByRole('form',{name:'도면 검색'}).getByLabel('파일 형식')).toHaveValue('DXF');
+  await expect(search.getByRole('textbox', { name: '파일명', exact: true })).toHaveValue('home-');
+  await advanced.click();
+  await expect(format).toHaveValue('DXF');
   await page.reload();
-  await expect(page.getByRole('form',{name:'도면 검색'}).getByLabel('파일명')).toHaveValue('home-');
+  await expect(search.getByRole('textbox', { name: '파일명', exact: true })).toHaveValue('home-');
   expect(file.id).toBeTruthy();
 });
 
@@ -153,6 +157,10 @@ test('TC-126-RECOVERY: stalled Three load has an immediate manual escape and ign
   release();
   await page.waitForTimeout(300);
   await expect(page.getByTestId('viewer-recovery-notice')).toHaveCount(0);
+  const view = await openViewerMenu(page, 'view');
+  const background = view.getByTestId('viewer-menu-canvas-background');
+  await expect(background).toHaveAccessibleDescription('three-dxf-viewer에서만 배경색을 설정할 수 있습니다.');
+  await expect(background).toBeDisabled();
   await expect(page.getByTestId('cad-canvas').locator('canvas')).toHaveCount(1);
   // The initial source request may be aborted while a Three font is held.
   // Switching must still produce exactly ONE completed content download.
