@@ -145,6 +145,17 @@ test('TC-U6-E2E-001: session outlines in unified tree, individual/group visibili
   expect(await page.evaluate(()=>window.scrollY)).toBe(scrollTopBefore);
   await page.keyboard.press('Home');
   await expect(group).toBeFocused();
+  const drawer=page.getByRole('dialog',{name:'외곽선·구역',includeHidden:true});
+  const deleteDraft=first.getByRole('button',{name:'외곽선 1 삭제',exact:true});
+  await deleteDraft.click();
+  const confirm=page.getByRole('alertdialog');
+  await expect(confirm.getByRole('button',{name:'삭제 취소',exact:true})).toBeFocused();
+  await expect(drawer).toHaveAttribute('inert','');
+  await expect(drawer).not.toHaveAttribute('aria-modal','true');
+  await page.keyboard.press('Escape');
+  await expect(confirm).toHaveCount(0);
+  await expect(drawer).toHaveAttribute('aria-modal','true');
+  await expect(deleteDraft).toBeFocused();
   await panel.getByRole('button',{name:'닫기',exact:true}).click();
   await expect(page.locator('[data-viewer-group="work"]')).toBeFocused();
   await openViewerMenu(page, 'work');

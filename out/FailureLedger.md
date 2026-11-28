@@ -4062,3 +4062,11 @@ Root의39f8c39 archive build는 보안 finding 후13:18:54UTC 의도적으로 �
 - 0.62.0 복구점 초기 준비에서 0.62.0 게시 이전 build locator를 사용해 source assertion으로 중단했다. 실제 게시 SHA와 세 digest에 결합된 build record로 변경한 뒤 봉인했다. 초기 로그 SHA256 `5f94735ede1a3770c1b6f982928652b2fc354d715f55179cf3269e11c39ef7f1`.
 - 최초 release 호출 `issue-201-20261128T032420-01733f32e1d9`는 #282 preflight가 `--issue 282` 영수증을 요구함을 확인해 root가 중단했다. 미도달 gate는 NOT RUN이다. 이후 동일 영향 범위를 `--issue 282`로 새 실행했다.
 - 과거 Candidate 두 HALT는 별도 이력으로 유지한다. 첫 journal 3행은 upload init 직후 HALT이며 이용한 토큰의 쓰기 scope 부족은 관측했지만 원 HTTP와 예외는 미확인이다. 두 번째 journal 248행은 세 ROLE_CONFIRMED 뒤 원격 graph readback에서 일반 HALT, VERIFIED나 Candidate receipt는 없다. exact HTTP 원인은 미확인이다. 현재 GET-only 결과와 새 회귀는 [#201 증거](IssueEvidence/201.md#2026-11-28--r3-재개-기준과-0630-출고-이력-대조)에 연결한다.
+
+## 2026-11-28 — #201 보충 Browser fixture 재시험
+
+- 기존 `green-cas.log`는 signed 3 PASS/1 FAIL이다. 두 서명 세션의 stale edit/delete 409 이후 멤버십 select가 실제 접근성 트리의 combobox였으나 `getByLabel` 정확 일치가 옵션 텍스트를 포함해 대기했다. exact role/name combobox로 수정했다. 로그 SHA256 `6638fa5442c34c768a9ae7e4b356107611af318220e5c6a04aa35072877245f8`.
+- `green-version.log`는 signed 0 PASS/1 FAIL이다. 새 V2는 저장 Scene이 없어 제품 계약대로 원본 변환을 명시적으로 선택해야 했다. 기존 Viewer 메뉴로 새 V2 카메라를 준비한 뒤 응답 격리와 미연결 Zone Enter를 검증하도록 fixture를 수정했다. 초기 로그 SHA256 `c9a917be401349281a4496ab964b63874e2d0a80bd120abe4b4c60398dbec8e6`.
+
+- 중간 source `285ead234bdd9012f13a3332df81f604a7eba91b`의 release `issue-282-20261128T033523-2a189d327442`는 서명 fixture 두 보완으로 source를 교체하기 위해 중단했다. 이 영수증의 미도달 항목은 NOT RUN이다. 변경 전 제품 수정과 docs는 동일 Reviewer가 별도 읽기 전용 검토했다.
+- V2 카메라 증거의 첫 PNG 전체 비교는 바이트 차이와 큰 diff를 발생시켜 240초 timeout과 cleanup 실패가 뒤따랐다. 이 관측으로 카메라 이동을 판정하지 않았다. 재시험은 실제 V2에 저장된 WCS 마커의 Canvas 투영 좌표와 Zone overlay 0을 사용한다. 기존 로그와 trace를 보존한다.

@@ -100,6 +100,13 @@ test('TC-T201-G7-01–06 real signed folders, mapped objects, restoration, lifec
  await withOwnedSessions(origin,async owned=>{
   owned.add(closeApi(page.request));await ensureAdmin(page);
   const f=await createFixture(page,origin,prefix),viewer=`/cad/versions/${f.versionId}/viewer?renderer=three-dxf-viewer`;
+  const api=closeApi(page.request),memosUrl=`/api/cad-files/${f.versionId}/memos`;
+  const memoCreated=await api.post(memosUrl,{headers:await headers(api,origin),data:{
+   sourceSha256:f.sourceSha256,title:prefix+' memo',content:'Tree visibility leaves this memo intact.',anchorWcsXY:{x:50,y:50},
+  }});
+  expect(memoCreated.status(),await memoCreated.text()).toBe(201);
+  const memoId=(await memoCreated.json()).id as string;
+  const memoSnapshot=async()=>(await (await api.get(memosUrl)).json()).memos;
   const before={outlines:(await (await closeApi(page.request).get(f.outlinesUrl)).json()).outlines,zones:(await (await closeApi(page.request).get(f.zonesUrl)).json()).zones,
    scene:await (await closeApi(page.request).get(`/api/cad-files/${f.versionId}/scene`)).json()};
   await page.addInitScript(()=>{
@@ -126,9 +133,13 @@ test('TC-T201-G7-01–06 real signed folders, mapped objects, restoration, lifec
    'folder:'+child.id,'zone:'+f.zoneIds[0],
   ]);
   await row(panel,'zone',f.zoneIds[1]).click();await expect(panel.getByRole('button',{name:'분류 이동',exact:true})).toHaveCount(0);
+  await panel.getByRole('button',{name:'접기',exact:true}).click();
+  await expect(node(panel,'zone',f.zoneIds[2])).toHaveCount(0);
   await panel.getByTestId('version-tree-search').fill('T201-CODE-2');
   for(const id of f.zoneIds)await expect(node(panel,'zone',id)).toBeVisible();await expect(node(panel,'folder',folder.id)).toBeVisible();
-  await expect(node(panel,'outline',f.outlineIds[1])).toHaveCount(0);await panel.getByTestId('version-tree-search').fill('');
+  await expect(node(panel,'outline',f.outlineIds[1])).toHaveCount(0);await panel.getByTestId('version-tree-search').clear();
+  await expect(node(panel,'zone',f.zoneIds[2])).toHaveCount(0);
+  await panel.getByRole('button',{name:'펼침',exact:true}).click();
   const zonePath=page.locator(`[data-testid="cad-zone-path"][data-zone-id="${f.zoneIds[2]}"]`);
   await expect(zonePath).toBeVisible();const beforeSelection=await zonePath.getAttribute('d');
   await row(panel,'zone',f.zoneIds[2]).click();await expect(zonePath).toHaveAttribute('stroke-width','3');await expect(zonePath).toHaveAttribute('d',beforeSelection!);
@@ -156,10 +167,17 @@ test('TC-T201-G7-01–06 real signed folders, mapped objects, restoration, lifec
   const afterOutlineFocus=await zonePath.getAttribute('d');
   await row(panel,'zone',f.zoneIds[2]).dblclick();
   await expect.poll(()=>zonePath.getAttribute('d')).not.toBe(afterOutlineFocus);
+  const memoPin=page.locator(`[data-testid="cad-memo-pin"][data-memo-id="${memoId}"]`);
+  await expect(memoPin).toBeVisible();
+  const memosBeforeVisibility=await memoSnapshot();
+  expect(memosBeforeVisibility).toContainEqual(expect.objectContaining({id:memoId}));
   const layers=await page.getByTestId('viewer-layer-dock').locator('input[type="checkbox"]').evaluateAll(nodes=>nodes.map(n=>({label:(n as HTMLInputElement).getAttribute('aria-label'),checked:(n as HTMLInputElement).checked})));
   await node(panel,'folder',folder.id).getByRole('button',{name:prefix+' Logistics 숨기기',exact:true}).click();
   await expect(zonePath).toHaveCount(0);await expect(page.locator(`[data-testid="persisted-outline-path"][data-outline-id="${f.outlineIds[0]}"]`)).toHaveCount(0);
+  await expect(memoPin).toBeVisible();
   await node(panel,'folder',folder.id).getByRole('button',{name:prefix+' Logistics 표시',exact:true}).click();await expect(zonePath).toBeVisible();
+  await expect(memoPin).toBeVisible();
+  expect(await memoSnapshot()).toEqual(memosBeforeVisibility);
   expect(await page.getByTestId('viewer-layer-dock').locator('input[type="checkbox"]').evaluateAll(nodes=>nodes.map(n=>({label:(n as HTMLInputElement).getAttribute('aria-label'),checked:(n as HTMLInputElement).checked})))).toEqual(layers);
   const canvas=await page.getByTestId('cad-canvas').locator('canvas').elementHandle(),sourceBefore=sourceGets,sceneBefore=sceneGets;
   await node(panel,'zone',f.zoneIds[2]).focus();await page.keyboard.press('ArrowUp');await expect(node(panel,'zone',f.zoneIds[1])).toBeFocused();
@@ -208,6 +226,11 @@ test('TC-T201-G7-01–06 real signed folders, mapped objects, restoration, lifec
   await page.getByRole('button',{name:'보기',exact:true}).click();await page.getByRole('menuitem',{name:'브라우저 전체 화면',exact:true}).click();await expect.poll(()=>page.evaluate(()=>!!document.fullscreenElement)).toBe(true);await expect(panel).toBeVisible();await page.evaluate(()=>document.exitFullscreen());
   // A real V1 PATCH can complete on the server before its response reaches the Viewer.
   const version2=await f.upload(prefix+'-v2.dxf');
+  const marker=await api.post(`/api/cad-files/${version2}/memos`,{headers:await headers(api,origin),data:{
+   sourceSha256:f.sourceSha256,title:prefix+' V2 projection',content:'Unmapped Zone focus control.',anchorWcsXY:{x:35,y:40},
+  }});
+  expect(marker.status(),await marker.text()).toBe(201);
+  const markerId=(await marker.json()).id as string;
   let releasePatch!:()=>void,patchHeld=false,patchSettled=false;
   const patchGate=new Promise<void>(resolve=>{releasePatch=resolve;});
   await page.route(`**${f.treeUrl}`,async route=>{
@@ -226,17 +249,23 @@ test('TC-T201-G7-01–06 real signed folders, mapped objects, restoration, lifec
    await panel.getByRole('button',{name:'저장',exact:true}).click();
    await expect.poll(()=>patchHeld).toBe(true);
    await page.goto(`/cad/versions/${version2}/viewer?renderer=three-dxf-viewer`);
-   await expect(page.getByTestId('cad-viewer-shell').getByRole('status').filter({hasText:'도면 표시 완료'})).toBeVisible();
+   await page.getByRole('button',{name:'도면',exact:true}).click();
+   await page.getByRole('menuitem',{name:'원본 DXF로 Scene 생성/재생성',exact:true}).click();
+   await expect(page.getByTestId('cad-viewer-shell').getByRole('status').filter({hasText:'도면 표시 완료'})).toBeVisible({timeout:30_000});
    await work(page);
    await expect(node(panel,'zone',f.zoneIds[2])).toContainText('미연결');
    releasePatch();await expect.poll(()=>patchSettled).toBe(true);
    await expect(node(panel,'folder',folder.id)).toHaveCount(0);
    await expect(panel.getByLabel('폴더 이름',{exact:true})).toHaveCount(0);
-   const v2Canvas=page.getByTestId('cad-canvas').locator('canvas');
-   const beforeUnmappedFocus=await v2Canvas.screenshot();
-   await node(panel,'zone',f.zoneIds[2]).focus();await page.keyboard.press('Enter');
+   const v2Pin=page.locator(`[data-testid="cad-memo-pin"][data-memo-id="${markerId}"]`);
+   const projectedPosition=()=>v2Pin.evaluate(pin=>({x:pin.style.left,y:pin.style.top}));
+   await expect(v2Pin).toBeVisible();
+   await node(panel,'zone',f.zoneIds[2]).focus();
+   const beforeUnmappedFocus=await projectedPosition();
+   await page.keyboard.press('Enter');
+   await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
    await expect(page.getByTestId('cad-zone-path')).toHaveCount(0);
-   expect(await v2Canvas.screenshot()).toEqual(beforeUnmappedFocus);
+   expect(await projectedPosition()).toEqual(beforeUnmappedFocus);
   }finally{releasePatch();await page.unrouteAll({behavior:'wait'});}
   await page.goto(viewer);await expect(page.getByTestId('scene-status')).toContainText('저장된 Scene Asset 복원');await work(page);
   let failNext=true;
@@ -450,7 +479,7 @@ test('TC-T201-28 refresh cannot rebase an open Tree edit or delete confirmation'
 
   await row(panel,'outline',f.outlineIds[0]).click();
   await edits.getByRole('button',{name:'분류 이동',exact:true}).click();
-  await edits.getByLabel('대상 폴더',{exact:true}).selectOption(folder.id);
+  await edits.getByRole('combobox',{name:'대상 폴더',exact:true}).selectOption(folder.id);
   const renamed=await rename(newer,prefix+' Destination',9);
   await refreshThroughCategory('refresh-destination');
   await expect(row(panel,'folder',folder.id)).toContainText(renamed.name);
@@ -458,7 +487,7 @@ test('TC-T201-28 refresh cannot rebase an open Tree edit or delete confirmation'
   await edits.getByRole('button',{name:'취소',exact:true}).click();
 
   await edits.getByRole('button',{name:'분류 이동',exact:true}).click();
-  await edits.getByLabel('대상 폴더',{exact:true}).selectOption(folder.id);
+  await edits.getByRole('combobox',{name:'대상 폴더',exact:true}).selectOption(folder.id);
   const otherMembership=await api.patch(f.treeUrl,{headers:await headers(api,origin),data:{
    target:'membership',kind:'OUTLINE',objectId:f.outlineIds[0],folderId:folder.id,
    expectedRevision:0,expectedFolderRevision:renamed.revision,sortOrder:5,
