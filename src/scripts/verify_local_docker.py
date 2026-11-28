@@ -7,7 +7,6 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-import tarfile
 import tempfile
 import socket
 import time
@@ -66,15 +65,14 @@ def main():
     with tempfile.TemporaryDirectory(prefix="verify-local-docker-") as tmp:
         context = ROOT
         if args.mode == "release":
+            from release_local import extract_source
             context = Path(tmp) / "source"
-            context.mkdir()
             archive = Path(tmp) / "source.tar"
             with archive.open("wb") as stream:
                 p = subprocess.run(["git", "archive", "--format=tar", commit], cwd=ROOT, stdout=stream, timeout=90)
             if p.returncode:
                 raise RuntimeError("git archive failed")
-            with tarfile.open(archive) as source:
-                source.extractall(context, filter="data")
+            extract_source(archive, context)
         version = json.loads((context / "src/package.json").read_text())["version"]
         for target, role, tag in roles:
             run("docker", "build", "--platform", "linux/amd64", "--target", target,

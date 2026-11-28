@@ -196,6 +196,12 @@ def extract_source(archive: Path, destination: Path) -> None:
                 need(not re.search(r'\.(?:dxf|dwg|sqlite|sqlite3|db)(?:-wal|-shm)?$', base)
                      and parts[0] != 'data', 'SOURCE_RUNTIME_IN_ARCHIVE')
         tar.extractall(destination, members=members, filter='data')
+    # The data filter leaves directory modes to the caller's umask.
+    # Keep the context root private and make its archived source traversable
+    # by the non-root OCI roles after Docker copies it into an image.
+    for entry in destination.rglob('*'):
+        if entry.is_dir():
+            entry.chmod(0o755)
 
 
 def build(output: str) -> dict:

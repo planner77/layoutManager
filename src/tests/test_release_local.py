@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import tarfile
 import tempfile
 import unittest
 import subprocess
@@ -16,6 +17,31 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import release_local as release
 import release_local_registry as registry
 import release_local_compat as compat
+
+
+class ReleaseSourceArchiveTests(unittest.TestCase):
+    def test_private_archive_yields_traversable_source_for_image_users(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / 'source.tar'
+            migration = 'src/prisma/migrations/first/migration.sql'
+            with tarfile.open(archive, 'w') as output:
+                entry = tarfile.TarInfo(migration)
+                entry.mode = 0o644
+                entry.size = len(b'SELECT 1;')
+                output.addfile(entry, io.BytesIO(b'SELECT 1;'))
+            destination = root / 'source'
+            previous = os.umask(0o077)
+            try:
+                release.extract_source(archive, destination)
+            finally:
+                os.umask(previous)
+            self.assertEqual(destination.stat().st_mode & 0o777, 0o700)
+            for parent in (destination / migration).parents:
+                if parent == destination:
+                    break
+                self.assertEqual(parent.stat().st_mode & 0o777, 0o755)
+            self.assertEqual((destination / migration).read_bytes(), b'SELECT 1;')
 
 
 class ReleaseCompatPlanTests(unittest.TestCase):
