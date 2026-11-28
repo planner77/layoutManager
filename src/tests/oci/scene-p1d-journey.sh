@@ -191,7 +191,13 @@ if [[ "$mode" == local ]]; then
   export G7_P1D_LOCAL_RUN_ID="$VERIFY_LOCAL_RUN_ID"
   export G7_P1D_SOURCE_FINGERPRINT="$VERIFY_LOCAL_SOURCE_FINGERPRINT"
 fi
-(cd src && npx playwright test --config playwright.scene-p1d.config.ts --reporter=line)
+playwright_args=(--config playwright.scene-p1d.config.ts --reporter=line)
+if [[ "$mode" == local ]]; then
+  artifact_root="$PWD/data/verify-local/$VERIFY_LOCAL_RUN_ID/p1d-artifacts"
+  mkdir -p -m 700 "$artifact_root"
+  playwright_args+=(--output "$(mktemp -d "$artifact_root/attempt-XXXXXXXX")")
+fi
+(cd src && npx playwright test "${playwright_args[@]}")
 
 # The proof was allowed only in a closed test volume. No PROD settings changed.
 echo "P1D_HTTP_OCI_VIEWER_PROOF_PASS: isolated signed upload, worker and new-session viewer"
