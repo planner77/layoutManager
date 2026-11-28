@@ -8,6 +8,8 @@
 
 R215 서버 관측 로그인 상태와 R206 브라우저 공통 Three DXF Canvas 선호색의 요구와 수용 기준은 [Issues215-206](Issues215-206.md)에서 관리한다. R206의 HEX 입력은 전체 값을 검증하며 잘못된 입력은 마지막 유효 색을 유지한다. 터치로 배경을 탭하면 현재 대화상자만 닫힌다. 구현·보완·남은 수용 항목은 [#206 증거](IssueEvidence/206.md), 공통 0.62.0 시험과 한계는 [TestReport의 2026-11-12 기록](TestReport.md#u-issues-215-206-20261112)에서 확인한다.
 
+Browser Builder가 생성한 READY Scene의 과거 대비 보정은 [명시 원본 대조](Issues215-206.md#206-저장-scene의-명시-원본-대조)에서 정의한다. 원본 조회는 사용자가 대조를 실행할 때 시작한다.
+
 ## #282 로컬 3-role 출고 (2026-11-11)
 
 R282-1–4: 정확 source/version/3-role digest와 현재 필수 시험·실제 sealed 복구 baseline·후보 호환성을 결합한 수동 출고. 구체 plan에 대한 실제 Owner GO 전 원격 쓰기0, partial/unknown 이후 자동 재개0. 상세 요구·AC 정본은 [Issue282](Issue282.md); 로컬 synthetic PASS와 실제 출고를 구별한다.

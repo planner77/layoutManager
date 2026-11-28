@@ -52,7 +52,7 @@ const tree=(version:string):ReleaseDeclaration=>({version,
 const sha=(value:string)=>createHash('sha256').update(value).digest('hex');
 export const GREENFIELD_UPGRADE_REGISTRY:UpgradeRegistry={
   releases:[zones('0.56.0'),zones('0.57.0'),zones('0.58.0'),
-    zones('0.58.1'),zones('0.59.0'),sceneJobs('0.60.0'),cpuWorker('0.61.0'),cpuWorker('0.61.1'),cpuWorker('0.62.0'),tree('0.63.0'),tree('0.63.1')],
+    zones('0.58.1'),zones('0.59.0'),sceneJobs('0.60.0'),cpuWorker('0.61.0'),cpuWorker('0.61.1'),cpuWorker('0.62.0'),tree('0.63.0'),tree('0.63.1'),tree('0.64.0')],
   edges:[{from:'0.56.0',to:'0.57.0',kind:'COMPATIBLE'},
     {from:'0.57.0',to:'0.58.0',kind:'COMPATIBLE'},
     {from:'0.58.0',to:'0.58.1',kind:'COMPATIBLE'},
@@ -74,7 +74,8 @@ export const GREENFIELD_UPGRADE_REGISTRY:UpgradeRegistry={
     {from:'0.62.0',to:'0.63.0',kind:'MIGRATION',sql:TREE_MIGRATION_SQL,sqlSha256:sha(TREE_MIGRATION_SQL),migrationName:TREE_MIGRATION_NAME,migrationChecksum:TREE_MIGRATION_CHECKSUM,
       precondition:"SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM sqlite_master WHERE name='TreeFolder') THEN 1 ELSE 0 END AS ok",
       postcondition:"SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE name='TreeFolder') AND EXISTS(SELECT 1 FROM sqlite_master WHERE name='TreeMembership') AND EXISTS(SELECT 1 FROM sqlite_master WHERE name='TreeAudit') THEN 1 ELSE 0 END AS ok"},
-    {from:'0.63.0',to:'0.63.1',kind:'COMPATIBLE'}],
+    {from:'0.63.0',to:'0.63.1',kind:'COMPATIBLE'},
+    {from:'0.63.1',to:'0.64.0',kind:'COMPATIBLE'}],
 };
 
 function forward(from:string,to:string):boolean {

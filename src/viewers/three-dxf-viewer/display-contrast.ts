@@ -17,14 +17,16 @@ export function collectBlackMaterials(root:THREE.Object3D):ColoredMaterial[]{
 }
 
 /** The synchronous callback cannot expose display color to Scene/export work. */
-export function withDisplayContrast<T>(materials:readonly ColoredMaterial[],background:string,render:()=>T):T{
+export function withDisplayContrast<T>(materials:readonly ColoredMaterial[],background:string,render:()=>T,
+  verifiedLegacyMaterials:readonly ColoredMaterial[]=[]):T{
   const color=new THREE.Color(background);
   const dark=(0.2126*color.r+0.7152*color.g+0.0722*color.b)<0.4;
+  const from=dark?0:1;
   const adjusted:{material:ColoredMaterial;original:THREE.Color}[]=[];
   try{
-    if(dark)for(const material of materials){
-      if(material.color.r!==0||material.color.g!==0||material.color.b!==0)continue;
-      adjusted.push({material,original:material.color.clone()});material.color.setHex(0xffffff);
+    for(const material of dark?materials:verifiedLegacyMaterials){
+      if(material.color.r!==from||material.color.g!==from||material.color.b!==from)continue;
+      adjusted.push({material,original:material.color.clone()});material.color.setHex(dark?0xffffff:0x000000);
     }
     return render();
   }finally{for(const {material,original} of adjusted)material.color.copy(original);}

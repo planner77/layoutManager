@@ -310,6 +310,8 @@ export function CadViewer({
   const backgroundColor=useRef(background.color);
   const [backgroundCapable,setBackgroundCapable]=useState(false);
   const [backgroundOpen,setBackgroundOpen]=useState(false);
+  const [contrastCapable,setContrastCapable]=useState(false);
+  const [contrast,setContrast]=useState<{busy:boolean;message:string}|null>(null);
   useEffect(()=>{backgroundColor.current=background.color;manager.current?.setCanvasBackground(background.color);},[background.color]);
   // A direct URL, reload or list navigation always starts in CSS immersive mode.
   // Native fullscreen can only be requested after an explicit user gesture.
@@ -1799,6 +1801,23 @@ export function CadViewer({
     });
   }
 
+  async function compareReadySourceContrast(){
+    const instance=manager.current;
+    if(!instance||loading||!contrastCapable||contrast?.busy)return;
+    const sequence=loadSequenceRef.current;
+    const active=()=>loadSequenceRef.current===sequence&&manager.current===instance;
+    setContrast({busy:true,message:'원본 DXF 색상 대조 중…'});
+    try{
+      const count=await instance.compareReadySourceContrast();
+      if(active())setContrast({busy:false,message:count
+        ?`원본 DXF 색상 대조 완료 · 밝은 배경에서 재질 ${count}개를 검정으로 표시합니다.`
+        :'원본 DXF 색상 대조 완료 · 보정할 재질이 없습니다.'});
+    }catch(error){
+      if(active())setContrast({busy:false,message:error instanceof ViewerLoadError
+        ?error.message:'원본 DXF 색상 대조에 실패했습니다. 기존 표시를 유지합니다.'});
+    }
+  }
+
   useEffect(() => {
     if(!background.ready)return;
     let active = true;
@@ -1855,6 +1874,8 @@ export function CadViewer({
     run().then(result => {
       if (active && loadSequenceRef.current===sequence) {
         setBackgroundCapable(instance.supportsCanvasBackground());
+        setContrastCapable(instance.supportsReadySourceContrast());
+        setContrast(null);
         const nextLayers = instance.getLayers();
         setOutlineInfo(instance.getOutlineInfo());
         setState({
@@ -2041,6 +2062,11 @@ export function CadViewer({
           renderer!=='three-dxf-viewer'?'three-dxf-viewer에서만 배경색을 설정할 수 있습니다.':
           loading||!state.ready?'DXF 도면 표시가 완료된 뒤 설정할 수 있습니다.':undefined,
         onSelect:()=>setBackgroundOpen(true)},
+      {id:'source-contrast',label:'원본 DXF 색상 대조',testId:'viewer-menu-source-contrast',
+        disabled:loading||!state.ready||!contrastCapable||!!contrast?.busy,
+        reason:contrast?.busy?'원본 DXF 색상 대조가 진행 중입니다.':
+          !contrastCapable||loading||!state.ready?'Three DXF에서 저장된 Browser Scene을 열면 원본의 색상과 대조할 수 있습니다.':undefined,
+        onSelect:()=>void compareReadySourceContrast()},
       {id:'zoom-in',label:'확대',disabled:loading||!state.ready,onSelect:()=>manager.current?.zoomIn()},
       {id:'zoom-out',label:'축소',disabled:loading||!state.ready,onSelect:()=>manager.current?.zoomOut()},
       {id:'fit',label:'화면 맞춤',disabled:loading||!state.ready,onSelect:()=>manager.current?.fitToView()},
@@ -2612,6 +2638,7 @@ export function CadViewer({
           {linkFallbackUrl?.renderer===renderer && <label className="block text-xs">{linkFallbackUrl.url.includes('&memo=')?'메모 링크':'현재 Viewer 링크'}<input readOnly aria-label={linkFallbackUrl.url.includes('&memo=')?'복사할 메모 링크':'복사할 Viewer 주소'} value={linkFallbackUrl.url} onFocus={event=>event.currentTarget.select()} /> <a className="underline" href={linkFallbackUrl.url} target="_blank" rel="noopener noreferrer">링크 열기</a></label>}
           {recoveryNotice && <p data-testid="viewer-recovery-notice" className="text-xs text-amber-800">{recoveryNotice}</p>}
           {sceneNotice&&<p aria-live="polite" data-testid="scene-status" className="text-xs text-slate-700">{sceneNotice}</p>}
+          {state.ready&&contrast&&<p aria-live="polite" data-testid="viewer-source-contrast-status" className="text-xs text-slate-700">{contrast.message}</p>}
           {state.error && <p role="alert" className="text-xs text-red-700">{state.error} <button type="button" className="underline" onClick={reload}>다시 시도</button> <a className="underline" href={`/api/cad-files/${versionId}/content`} download>원본 다운로드</a> {format==='DXF' && <a className="underline" href={`/cad/versions/${versionId}/viewer?renderer=dxf-viewer`}>dxf-viewer 링크 (원본 사용)</a>}</p>}
           {outlineNotice && <p data-testid="outline-tool-notice" className="text-xs text-teal-800">{outlineNotice}</p>}
            {deleteError && <p data-testid="generated-delete-error" role="alert" className="text-xs text-red-700">{deleteError}</p>}

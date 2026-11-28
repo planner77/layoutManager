@@ -97,6 +97,13 @@ class ReleaseCompatPlanTests(unittest.TestCase):
         self.run_proof(plan, source_version='0.63.0', candidate_version='0.63.1',
                        schema_id=compat.CPU_SCHEMA)
 
+    def test_tree_minor_release_validates_one_or_two_registered_compatible_edges(self):
+        for previous, steps in (('0.63.0', ['COMPATIBLE'] * 2), ('0.63.1', ['COMPATIBLE'])):
+            plan = {'state': 'UPGRADE_COMPATIBLE', 'from': previous, 'to': '0.64.0',
+                    'steps': steps, 'requiresApproval': False}
+            self.run_proof(plan, source_version=previous, candidate_version='0.64.0',
+                           schema_id=compat.TREE_SCHEMA, positive=True)
+
 
 class ReleaseTreeCompatTests(unittest.TestCase):
     """The reviewed tree migration is a separate, owned-clone-only exception."""
@@ -137,8 +144,7 @@ class ReleaseTreeCompatTests(unittest.TestCase):
                  'files': copy.deepcopy(before['files'])}
         steps = {'0.61.0': ['COMPATIBLE', 'COMPATIBLE', 'MIGRATION'],
                  '0.61.1': ['COMPATIBLE', 'MIGRATION'], '0.62.0': ['MIGRATION']}[from_version]
-        if to_version == '0.63.1':
-            steps = [*steps, 'COMPATIBLE']
+        steps = [*steps, *(['COMPATIBLE'] * ('0.63.0', '0.63.1', '0.64.0').index(to_version))]
         plan = {'state': 'UPGRADE_MIGRATION_REQUIRED', 'from': from_version, 'to': to_version,
                 'steps': steps, 'requiresApproval': True, 'planId': 'e' * 64}
         return record, proof, before, after, histories, plan, {'migrationChecksum': checksum, 'steps': steps}
@@ -173,7 +179,7 @@ class ReleaseTreeCompatTests(unittest.TestCase):
 
     def test_exact_registered_migration_from_three_prior_releases(self):
         for source in ('0.61.0', '0.61.1', '0.62.0'):
-            for target in ('0.63.0', '0.63.1'):
+            for target in ('0.63.0', '0.63.1', '0.64.0'):
                 with self.subTest(source=source, target=target):
                     self.assertEqual(self.prove(self.fixture(source, target)), 2)
 

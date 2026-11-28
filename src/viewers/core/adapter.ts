@@ -34,6 +34,8 @@ import {heapBytes,observeFrame,type ViewerMetric} from './metrics';
 export interface CadViewerAdapter {
   /** Optional presentation-only canvas color; unsupported adapters expose no capability. */
   setCanvasBackground?(color:string):void;
+  supportsReadySourceContrast?():boolean;
+  compareReadySourceContrast?(source:ArrayBuffer,signal:AbortSignal):Promise<number>;
   load(source: ArrayBuffer): Promise<{ empty: boolean; entityCount?:number; warning?:string; metrics?: { initializeMs?: number; parseMs?: number } }>;
   loadScene?(source:ReadyScene):ReturnType<CadViewerAdapter['load']>;
   getSceneArtifact?():SceneArtifact|undefined;
@@ -100,6 +102,7 @@ export class ViewerManager {
   private pendingIndex?: Promise<CadTextIndex>;
   private cancelIndex?: () => void;
   private sceneAbort?:AbortController;
+  private contrastAbort?:AbortController;
   private readyScene?:ReadyScene;
   private loadedStrategy:'READY_SCENE'|'LEGACY_DXF'|'DWG'='LEGACY_DXF';
   private canvasBackground='#000000';
@@ -229,6 +232,37 @@ export class ViewerManager {
     this.adapter.setCanvasBackground(this.canvasBackground);return true;
   }
   supportsCanvasBackground(){return !!this.adapter?.setCanvasBackground;}
+  supportsReadySourceContrast(){
+    return Boolean(this.readyScene&&this.activeUrl&&this.adapter?.compareReadySourceContrast&&
+      this.adapter.supportsReadySourceContrast?.());
+  }
+  async compareReadySourceContrast():Promise<number>{
+    const adapter=this.adapter,ready=this.readyScene,url=this.activeUrl;
+    if(!ready||!adapter?.compareReadySourceContrast||!this.supportsReadySourceContrast()||
+      url!==`/api/cad-files/${encodeURIComponent(ready.manifest.scope.versionId)}/content`||this.contrastAbort)
+      throw new ViewerLoadError('scene','UNAVAILABLE','현재 Scene은 원본 색상 대조를 실행할 수 없습니다.');
+    const controller=this.contrastAbort=new AbortController();
+    try{
+      const response=await fetch(url,{signal:controller.signal,credentials:'same-origin',cache:'no-store'});
+      if(!response.ok)throw new ViewerLoadError('source',response.status===404?'HTTP_404':'HTTP_ERROR',
+        '원본 DXF를 읽을 수 없습니다. 원본 파일과 조회 권한을 확인하세요.');
+      const source=await response.arrayBuffer();
+      controller.signal.throwIfAborted();
+      const result=await adapter.compareReadySourceContrast(source,controller.signal);
+      controller.signal.throwIfAborted();
+      return result;
+    }catch(error){
+      controller.signal.throwIfAborted();
+      if(error instanceof ViewerLoadError)throw error;
+      if(error instanceof Error&&error.message==='SCENE_CONTRAST_DIGEST')
+        throw new ViewerLoadError('scene','SOURCE_DIGEST_MISMATCH','원본 DXF의 체크섬이 저장 Scene과 일치하지 않습니다.');
+      if(error instanceof Error&&error.message==='SCENE_CONTRAST_MISMATCH')
+        throw new ViewerLoadError('scene','REBUILD_REQUIRED','원본의 형상이나 색상이 저장 Scene과 대응하지 않습니다. 기존 표시를 유지합니다.');
+      throw new ViewerLoadError('scene','UNAVAILABLE','원본 DXF 색상 대조에 실패했습니다. 기존 표시를 유지합니다.');
+    }finally{
+      if(this.contrastAbort===controller)this.contrastAbort=undefined;
+    }
+  }
   getLoadStrategy(){return this.loadedStrategy;}
   getSceneArtifact(){return this.adapter?.getSceneArtifact?.();}
   getSceneRevision(){return this.readyScene?.revision??null;}
@@ -320,5 +354,14 @@ export class ViewerManager {
     return this.focusBounds(bounds);
   }
   clearSavedOutlines() { this.adapter?.clearSavedOutlines?.(); }
-  dispose() { this.generation++;this.sceneAbort?.abort();this.sceneAbort=undefined;this.readyScene=undefined; this.cancelIndex?.(); this.cancelIndex=undefined; this.pendingIndex=undefined; this.activeUrl=undefined; if(this.ownsSource)this.source.dispose(); this.adapter?.dispose(); this.adapter = undefined; }
+  dispose() {
+    this.generation++;
+    this.sceneAbort?.abort();this.sceneAbort=undefined;
+    this.contrastAbort?.abort();this.contrastAbort=undefined;
+    this.readyScene=undefined;
+    this.cancelIndex?.();this.cancelIndex=undefined;this.pendingIndex=undefined;
+    this.activeUrl=undefined;
+    if(this.ownsSource)this.source.dispose();
+    this.adapter?.dispose();this.adapter=undefined;
+  }
 }

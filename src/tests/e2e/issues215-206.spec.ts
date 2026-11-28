@@ -1,5 +1,8 @@
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {build} from 'esbuild';
+import type {buildLegacyReady} from './ready-source-contrast-fixture';
 import {CANVAS_BACKGROUND_KEY} from '../../features/cad-viewer/canvas-background';
 import {masterFields} from './master-helper';
 import {clickViewerCommand,clickViewerTestCommand,openViewerMenu} from './viewer-menu-helper';
@@ -10,7 +13,8 @@ async function exportCanonical(page:import('@playwright/test').Page, format: 'gl
   await clickViewerCommand(page,'drawing','GLB/glTF 내보내기');
   const dialog=page.getByTestId('cad-exchange-dialog');await expect(dialog).toBeVisible();
   await dialog.getByRole('combobox',{name:'형식',exact:true}).selectOption(format);
-  await dialog.getByRole('combobox',{name:'원본 단위'}).selectOption({label:'mm (0.001m)'});
+  const unit=dialog.getByRole('combobox',{name:'원본 단위'});
+  if(await unit.isVisible()&&await unit.isEnabled())await unit.selectOption({label:'mm (0.001m)'});
   await dialog.getByTestId('cad-exchange-review').click();
   await expect(dialog.getByTestId('cad-exchange-preview')).toBeVisible();
   const ack=dialog.getByTestId('cad-exchange-partial-ack');if(await ack.count())await ack.check();
@@ -22,6 +26,132 @@ async function exportCanonical(page:import('@playwright/test').Page, format: 'gl
   await dialog.getByRole('button',{name:'취소 / 닫기'}).click();
   return bytes;
 }
+
+test('AC-BG-05 explicitly compares a legacy Browser READY scene and repaints only its verified black-origin line', async({page,request})=>{
+  test.setTimeout(120_000);
+  const text=[
+    '0','SECTION','2','HEADER','9','$INSUNITS','70','4','0','ENDSEC','0','SECTION','2','ENTITIES',
+    ...[0,7,1].flatMap((color,i)=>['0','LINE','5',`A${i+1}`,'8','0','62',String(color),
+      '10','0','20',String(i*20),'11','100','21',String(i*20)]),
+    '0','ENDSEC','0','EOF','',
+  ].join('\n');
+  const original=Buffer.from(text), sha=createHash('sha256').update(original).digest('hex');
+  const uploaded=await request.post('/api/cad-files',{multipart:{
+    file:{name:'legacy-browser-ready.dxf',mimeType:'application/octet-stream',buffer:original},
+    ...(await masterFields(request,{businessUnit:'ReadyContrast206',site:'render',building:'A',floor:'1'})),
+    registeredAt:'2026-11-28',makeCurrent:'true',deletePassword:'1234',
+  }});
+  expect(uploaded.status()).toBe(201);
+  const {id}=await uploaded.json();
+  const sceneUrl=`/api/cad-files/${id}/scene`;
+  const assetId='20600000-0000-4000-8000-000000000008';
+  const bundle=await build({entryPoints:['tests/e2e/ready-source-contrast-fixture.ts'],bundle:true,
+    platform:'browser',format:'iife',write:false});
+  await page.route('**/__ready-contrast-fixture.js',route=>route.fulfill({
+    contentType:'application/javascript',body:bundle.outputFiles[0].text,
+  }));
+  await page.route('**/__ready-contrast-fixture',route=>route.fulfill({
+    contentType:'text/html',body:'<!doctype html><script src="/__ready-contrast-fixture.js"></script>',
+  }));
+  await page.goto('/__ready-contrast-fixture');
+  const packets=await page.evaluate(async({text,id,sha})=>{
+    const fixture=window as unknown as {buildLegacyReady:typeof buildLegacyReady};
+    return [await fixture.buildLegacyReady(text,id,sha,false), await fixture.buildLegacyReady(text,id,sha,true)];
+  },{text,id,sha});
+
+  await page.addInitScript(key=>{
+    localStorage.setItem(key,'#ffffff');
+    const getContext=HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext=function(this:HTMLCanvasElement,type:string,options?:WebGLContextAttributes){
+      return Reflect.apply(getContext,this,[type,type==='webgl2'?{...options,preserveDrawingBuffer:true}:options]);
+    } as typeof getContext;
+  },CANVAS_BACKGROUND_KEY);
+  let packet=packets[0],gets=0,badSource=false;
+  const delayed={hold:undefined as Promise<void>|undefined,finished:false};
+  await page.route(`**${sceneUrl}`,route=>route.fulfill({json:{
+    status:'READY',assetId,revision:packet.manifest.revision,manifest:packet.manifest,
+    contentUrl:`${sceneUrl}/content?assetId=${assetId}`,
+  }}));
+  await page.route(`**${sceneUrl}/content?assetId=${assetId}`,route=>route.fulfill({
+    contentType:'application/octet-stream',body:Buffer.from(packet.bytes),
+  }));
+  await page.route(`**/api/cad-files/${id}/content`,async route=>{
+    gets++;
+    if(delayed.hold){
+      await delayed.hold;
+      await route.continue().catch(()=>undefined);
+      delayed.finished=true;
+      return;
+    }
+    if(badSource)await route.fulfill({status:200,body:'different DXF bytes'});
+    else await route.continue();
+  });
+  const canvas=page.getByTestId('cad-canvas').locator('canvas');
+  const countDark=()=>canvas.evaluate(node=>{
+    const gl=(node as HTMLCanvasElement).getContext('webgl2')!;
+    const pixels=new Uint8Array(gl.drawingBufferWidth*gl.drawingBufferHeight*4);
+    gl.readPixels(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    let dark=0;
+    for(let i=0;i<pixels.length;i+=4)if(pixels[i]<125&&pixels[i+1]<125&&pixels[i+2]<125)dark++;
+    return dark;
+  });
+  const status=page.getByTestId('viewer-source-contrast-status');
+  await page.goto(`/cad/versions/${id}/viewer?renderer=three-dxf-viewer`);
+  await expect(page.getByTestId('scene-status')).toContainText('READY');
+  await expect(canvas).toBeVisible();
+  expect(await countDark()).toBe(0);
+  expect(gets).toBe(0);
+  const glb=await exportCanonical(page,'glb'),gltf=await exportCanonical(page,'gltf');
+  await clickViewerCommand(page,'view','원본 DXF 색상 대조');
+  await expect(status).toContainText('재질 1개');
+  expect(await countDark()).toBeGreaterThan(30);
+  expect(gets).toBe(1);
+  await clickViewerCommand(page,'view','배경색 설정');
+  const background=page.getByTestId('canvas-background-dialog');
+  await background.getByLabel('HEX 색상').fill('#000000');
+  await background.getByRole('button',{name:'닫기'}).click();
+  await clickViewerCommand(page,'view','배경색 설정');
+  await background.getByLabel('HEX 색상').fill('#ffffff');
+  await background.getByRole('button',{name:'닫기'}).click();
+  expect(await countDark()).toBeGreaterThan(30);
+  expect(gets).toBe(1);
+  expect((await exportCanonical(page,'glb')).equals(glb)).toBe(true);
+  expect((await exportCanonical(page,'gltf')).equals(gltf)).toBe(true);
+  expect(gets).toBe(1);
+
+  badSource=true;
+  await clickViewerCommand(page,'view','원본 DXF 색상 대조');
+  await expect(status).toContainText('체크섬');
+  expect(await countDark()).toBeGreaterThan(30);
+  badSource=false;
+  packet=packets[1];
+  await page.reload();
+  await expect(page.getByTestId('scene-status')).toContainText('READY');
+  await expect(canvas).toBeVisible();
+  await clickViewerCommand(page,'view','원본 DXF 색상 대조');
+  await expect(status).toContainText('대응하지 않습니다');
+  expect(await countDark()).toBe(0);
+
+  packet=packets[0];
+  await page.reload();
+  await expect(page.getByTestId('scene-status')).toContainText('READY');
+  let release!:()=>void;
+  delayed.hold=new Promise<void>(resolve=>{release=resolve;});
+  try{
+    await clickViewerCommand(page,'view','원본 DXF 색상 대조');
+    await expect(status).toContainText('대조 중');
+    await expect.poll(()=>gets).toBe(4);
+    await clickViewerCommand(page,'drawing','다시 불러오기');
+    await expect(page.getByTestId('viewer-loading-overlay')).toHaveCount(0);
+    await expect(status).toHaveCount(0);
+    expect(await countDark()).toBe(0);
+  }finally{
+    release();
+  }
+  await expect.poll(()=>delayed.finished).toBe(true);
+  await expect(status).toHaveCount(0);
+  expect(await countDark()).toBe(0);
+});
 
 test('T215-02/03 shared status is server-derived, OFF skips session and focus revalidates without polling',async({page})=>{
   let gate:'ACTIVE'|'OFF'|'BLOCKED'='ACTIVE',sessionStatus=401,statusRequests=0,sessionRequests=0;

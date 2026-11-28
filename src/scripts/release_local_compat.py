@@ -18,8 +18,8 @@ TREE_SCHEMA = 'G7-GREENFIELD-UNIFIED-TREE-20261113-1'
 TREE_TABLES = frozenset(('TreeFolder', 'TreeMembership', 'TreeAudit'))
 TREE_MIGRATION = '202611130001_unified_tree'
 TREE_BASELINE = '202611130002_greenfield_unified_tree_baseline'
-TREE_UPGRADE_VERSIONS = ('0.61.0', '0.61.1', '0.62.0', '0.63.0', '0.63.1')
-TREE_UPGRADE_KINDS = ('COMPATIBLE', 'COMPATIBLE', 'MIGRATION', 'COMPATIBLE')
+TREE_UPGRADE_VERSIONS = ('0.61.0', '0.61.1', '0.62.0', '0.63.0', '0.63.1', '0.64.0')
+TREE_UPGRADE_KINDS = ('COMPATIBLE', 'COMPATIBLE', 'MIGRATION', 'COMPATIBLE', 'COMPATIBLE')
 
 
 class Incompatible(Exception):
@@ -342,9 +342,11 @@ def prove(proof_path: str, build_record: dict) -> dict:
             upgraded = migrator(volume, build_record, 'apply', approve_plan=plan['planId'])
         else:
             if tree_release:
-                need(from_version == '0.63.0' and to_version == '0.63.1'
-                     and before['logical']['install']['schemaId'] == TREE_SCHEMA
-                     and steps == ['COMPATIBLE'], 'CLONE_REGISTRY_EDGE')
+                need(from_version in TREE_UPGRADE_VERSIONS[3:]
+                     and before['logical']['install']['schemaId'] == TREE_SCHEMA, 'CLONE_REGISTRY_EDGE')
+                start = TREE_UPGRADE_VERSIONS.index(from_version)
+                end = TREE_UPGRADE_VERSIONS.index(to_version)
+                need(start < end and steps == list(TREE_UPGRADE_KINDS[start:end]), 'CLONE_REGISTRY_EDGE')
             need(plan.get('state') == 'UPGRADE_COMPATIBLE'
                  and type(steps) is list and 1 <= len(steps) <= 32
                  and all(type(step) is str and step == 'COMPATIBLE' for step in steps)

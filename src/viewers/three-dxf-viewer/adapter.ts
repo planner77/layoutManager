@@ -9,7 +9,7 @@ import { explicitElevation } from './normalize';
 import {sceneScope,sourceUnitFromDxf,tagImportedTree,tagAppTree} from './scene-tags';
 import type {SceneAsset} from '../../domain/cad-scene';
 import type {SceneScope,CadSceneObjectRef} from '../../domain/cad-scene';
-import {validSceneRef,validateSceneAsset} from '../../domain/cad-scene';
+import {CAD_SCENE_BUILDER,validSceneRef,validateSceneAsset} from '../../domain/cad-scene';
 import type {ReadyScene} from '../core/source';
 import type {SceneArtifact} from '../core/adapter';
 import {preflightSceneRoot,serializeSourceScene,restoreSourceScene,storedSceneViewerData,storedSceneFidelityProfile} from './scene-serialization';
@@ -19,6 +19,8 @@ import {heapBytes} from '../core/metrics';
 import {extractDxfText,type CadTextIndex} from '../core/text-index';
 import {sceneOutlineProjection} from './scene-projection';
 import {sceneSha256} from '../../domain/scene-digest';
+import {compareReadySourceContrast} from './ready-source-contrast';
+import type {CustomSceneDto} from './scene-custom-dto';
 import {ViewerLoadError} from '../core/viewer-load-error';
 import {SelectionController,type SelectionMode} from './selection-controller';
 import {reconcileRenderCoverage,type RenderObservation,type RenderCoverage} from './render-coverage';
@@ -44,12 +46,12 @@ import type {MemoSnapTarget,SnapPoint} from '../../domain/memo-session-snap';
 import type {ExchangeSelection} from '../../domain/cad-exchange';
 import {captureExchangeBaseline,exchangeInventory,captureExchangeSnapshot as captureExchangeData,type ExchangeBaseline} from './exchange-snapshot';
 
-function release(group: THREE.Object3D) {
+function release(group: THREE.Object3D, releaseMaterials=true) {
   const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>(), textures = new Set<THREE.Texture>();
   group.traverse(object => {
     const mesh = object as THREE.Mesh;
     if (mesh.geometry) geometries.add(mesh.geometry);
-    if (mesh.material) for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material);
+    if (releaseMaterials&&mesh.material) for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material);
   });
   for (const material of materials) { for (const value of Object.values(material)) if (value?.isTexture) textures.add(value); material.dispose(); }
   for (const geometry of geometries) geometry.dispose();
@@ -59,6 +61,8 @@ function release(group: THREE.Object3D) {
 export class ThreeDxfViewerAdapter implements CadViewerAdapter {
   private canvasBackground='#000000';
   private blackMaterials:ReturnType<typeof collectBlackMaterials>=[];
+  private verifiedLegacyMaterials:ReturnType<typeof collectBlackMaterials>=[];
+  private contrastReady?:ReadyScene;
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.OrthographicCamera(-1,1,1,-1,0.1,10000);
@@ -182,7 +186,8 @@ export class ThreeDxfViewerAdapter implements CadViewerAdapter {
   }
   private render = () => {
     if (!this.disposed) {
-      withDisplayContrast(this.blackMaterials,this.canvasBackground,()=>this.renderer.render(this.scene,this.camera));
+      withDisplayContrast(this.blackMaterials,this.canvasBackground,()=>this.renderer.render(this.scene,this.camera),
+        this.verifiedLegacyMaterials);
       this.updateRotateHandle();
       this.outline?.onViewChange?.();
     }
@@ -343,6 +348,7 @@ export class ThreeDxfViewerAdapter implements CadViewerAdapter {
     if(!this.bounds.isEmpty()&&![...this.bounds.min.toArray(),...this.bounds.max.toArray()].every(Number.isFinite))throw new Error('SCENE_BOUNDS_INVALID');
     const viewerData=storedSceneViewerData(source.bytes);
     const fidelity=storedSceneFidelityProfile(source.bytes);
+    if(fidelity.render==='FULL_V2'&&source.manifest.scope.builder===CAD_SCENE_BUILDER)this.contrastReady=source;
     this.sceneTextIndex=viewerData?.textIndex;
     this.document?.setSourceUnit(source.manifest.scope.sourceUnit);
     this.initializeRenderWork(source.manifest.scope);
@@ -361,6 +367,58 @@ export class ThreeDxfViewerAdapter implements CadViewerAdapter {
     this.fitToView();this.render();
     return {empty:this.bounds.isEmpty(),entityCount:this.renderIndex?.entities.length??0,metrics:{parseMs:0},
       ...(fidelity.action==='REBUILD_REQUIRED'?{warning:this.indexError}: {})};
+  }
+  supportsReadySourceContrast(){return Boolean(this.contrastReady)&&!this.disposed;}
+  async compareReadySourceContrast(source:ArrayBuffer,signal:AbortSignal):Promise<number>{
+    const ready=this.contrastReady, target=this.object;
+    if(!ready||!target||this.disposed)throw new Error('SCENE_CONTRAST_UNAVAILABLE');
+    signal.throwIfAborted();
+    const {versionId,sourceSha256}=ready.manifest.scope;
+    if(sceneSha256(new Uint8Array(source))!==sourceSha256)throw new Error('SCENE_CONTRAST_DIGEST');
+    const text=new TextDecoder().decode(source);
+    const scope=sceneScope(versionId,sourceSha256,sourceUnitFromDxf(text));
+    if(scope.sourceUnit!==ready.manifest.scope.sourceUnit)throw new Error('SCENE_CONTRAST_MISMATCH');
+    const url=URL.createObjectURL(new Blob([explicitElevation(text)]));
+    let scratch:THREE.Object3D|undefined;
+    try{
+      const viewer=new DXFViewer();
+      viewer.useCache=false;
+      viewer.subscribe('progress',()=>signal.throwIfAborted());
+      scratch=await viewer.getFromPath(url,'/fonts/CadKorean.typeface.json')??undefined;
+      signal.throwIfAborted();
+      if(!scratch)throw new Error('SCENE_CONTRAST_UNAVAILABLE');
+      preflightSceneRoot(scratch);
+      const packet=await serializeSourceScene(scratch,tagImportedTree(scratch,scope),'CUSTOM_DTO');
+      signal.throwIfAborted();
+      if(this.disposed||this.contrastReady!==ready||this.object!==target)throw new DOMException('취소됨','AbortError');
+      const decoder=new TextDecoder('utf-8',{fatal:true});
+      const stored=JSON.parse(decoder.decode(ready.bytes)) as CustomSceneDto;
+      const replay=JSON.parse(decoder.decode(packet.bytes)) as CustomSceneDto;
+      const slots=compareReadySourceContrast(stored,replay);
+      const materials=new Set<ReturnType<typeof collectBlackMaterials>[number]>();
+      for(const {path,slot} of slots){
+        let node:THREE.Object3D=target, saved=stored.root;
+        for(const index of path){
+          node=node.children[index];
+          saved=saved.children[index];
+          if(!node)throw new Error('SCENE_CONTRAST_MISMATCH');
+        }
+        const ref:unknown=node.userData.cadSceneRef;
+        const material=(node as THREE.Mesh).material;
+        const selected=(Array.isArray(material)?material[slot]:slot===0?material:undefined) as
+          (THREE.Material & {color?:THREE.Color})|undefined;
+        if(!validSceneRef(ref,scope)||!validSceneRef(saved.ref,scope)||ref.id!==saved.ref.id||
+          !selected?.color||selected.color.getHex()!==0xffffff)throw new Error('SCENE_CONTRAST_MISMATCH');
+        materials.add(selected as ReturnType<typeof collectBlackMaterials>[number]);
+      }
+      this.verifiedLegacyMaterials=[...materials];
+      this.render();
+      return slots.length;
+    }finally{
+      URL.revokeObjectURL(url);
+      // The scratch parse never renders and may still reference upstream cached materials.
+      if(scratch)release(scratch,false);
+    }
   }
   getSceneArtifact(){return this.sceneArtifact;}
   getSceneBuildDiagnostics():SceneBuildDiagnostics|undefined{return this.buildTrace?.snapshot();}
@@ -1151,7 +1209,8 @@ export class ThreeDxfViewerAdapter implements CadViewerAdapter {
     this.controls.dispose();if(this.object)release(this.object);this.scene.clear();
     // Late event/async closures may transiently retain this adapter. Drop
     // large source/render indexes and Scene bytes at the disposal boundary.
-    this.object=undefined;this.blackMaterials=[];this.index=undefined;this.renderIndex=undefined;
+    this.object=undefined;this.blackMaterials=[];this.verifiedLegacyMaterials=[];this.contrastReady=undefined;
+    this.index=undefined;this.renderIndex=undefined;
     this.renderCoverage=undefined;this.sceneAsset=undefined;this.outline=undefined;
     this.renderer.dispose();this.renderer.forceContextLoss();this.renderer.domElement.remove();
   }
