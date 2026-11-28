@@ -4,11 +4,12 @@ import { mkdir, open, realpath, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { CadError } from '@/domain/cad';
+import { SCENE_PAYLOAD_LIMITS } from '@/domain/scene-limits';
 import { storageConfiguration } from '@/scripts/storage-config.mjs';
 
 const ID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SHA=/^[a-f0-9]{64}$/;
-export const SCENE_MAX_BYTES=32*1024*1024;
+export const SCENE_MAX_BYTES=SCENE_PAYLOAD_LIMITS.bytes;
 const unavailable=(cause?:unknown)=>new CadError('SCENE_STORAGE_UNAVAILABLE','Scene 저장소를 확인할 수 없습니다.',503,{cause});
 
 /** Only server-generated asset IDs can form a locator. No route accepts a path. */

@@ -1,5 +1,7 @@
 import {validSceneScope,type SceneScope,type SceneAsset} from './cad-scene';
 import type {DxfOutlineIndex} from '../viewers/core/outline-geometry';
+import {SCENE_PAYLOAD_LIMITS} from './scene-limits';
+const MAX_SOURCE_INDEX_SCALARS=2_000_000;
 export type SourceBinding={sceneObjectId:string;handle:string;entityType:string;layer:string|null};
 export type SceneSourceIndex={state:'READY';scope:SceneScope;index:DxfOutlineIndex;bindings:SourceBinding[]}
  | {state:'UNAVAILABLE';reason:'WORKER_FAILED'|'INDEX_ABSENT'|'LEGACY_FIDELITY_UNKNOWN'};
@@ -24,7 +26,7 @@ export function validateSceneSourceIndex(value:unknown,asset:SceneAsset,budget:{
   idx.warnings.some(w=>!str(w,512))||!Array.isArray(value.bindings)||value.bindings.length>100_000)fail();
  const scopeUnit=/^DXF_INSUNITS_(\d+)$/.exec(asset.scope.sourceUnit);
  if(scopeUnit?idx.unitCode!==Number(scopeUnit[1]):idx.unitCode!==null)fail();
- const ids=new Set<string>(),stableHandles=new Set<string>();
+ const ids=new Set<string>(),stableHandles=new Set<string>(),start=budget.scalars;
  const entities=idx.entities as DxfOutlineIndex['entities'];
  for(const e of entities){
   if(!rec(e)||!exact(e,['id','handle','entityType','layer','instancePath','stable','paths','bounds'])||
@@ -43,7 +45,8 @@ export function validateSceneSourceIndex(value:unknown,asset:SceneAsset,budget:{
   for(const p of e.paths){
    if(!rec(p)||!exact(p,['points','closed'])||typeof p.closed!=='boolean'||!Array.isArray(p.points)||p.points.length<2||p.points.length>100_000)fail();
    for(const xy of p.points){if(!Array.isArray(xy)||xy.length!==2||!xy.every(coord))fail();
-    budget.scalars+=2;if(budget.scalars>2_000_000)fail();
+    budget.scalars+=2;
+    if(budget.scalars-start>MAX_SOURCE_INDEX_SCALARS||budget.scalars>SCENE_PAYLOAD_LIMITS.attributeScalars)fail();
     minX=Math.min(minX,xy[0]);minY=Math.min(minY,xy[1]);maxX=Math.max(maxX,xy[0]);maxY=Math.max(maxY,xy[1]);
    }
   }

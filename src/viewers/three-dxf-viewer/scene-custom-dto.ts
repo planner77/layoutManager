@@ -38,7 +38,7 @@ export type CustomNode=Readonly<{type:string;name:string;visible:boolean;matrix:
 export type CustomSceneDto=Readonly<{schema:1|2;asset:SceneAsset;root:CustomNode}>;
 const nodeTypes=new Set(['Group','Object3D','Line','LineSegments','LineLoop','Mesh','Points','Sprite']);
 const materialTypes=new Set<Material['type']>(['LineBasicMaterial','LineDashedMaterial','MeshBasicMaterial','PointsMaterial','SpriteMaterial']);
-const attributeNames=new Set(['position','normal','color','uv']);
+const attributeNames=new Set(['position','normal','color','uv','lineDistance']);
 function finiteArray(values:readonly number[]){if(values.some(v=>!Number.isFinite(v)))throw new Error('CUSTOM_NONFINITE');}
 function writeNode(o:THREE.Object3D):CustomNode{
  if(!nodeTypes.has(o.type))throw new Error('CUSTOM_NODE_UNSUPPORTED:'+o.type);
@@ -68,6 +68,8 @@ function writeNode(o:THREE.Object3D):CustomNode{
  }
  const materials=mesh.material?(Array.isArray(mesh.material)?mesh.material:[mesh.material]).map(m=>{
   if(!materialTypes.has(m.type as Material['type']))throw new Error('CUSTOM_MATERIAL_UNSUPPORTED:'+m.type);
+  if(mesh.geometry?.hasAttribute('lineDistance')&&m.type==='LineDashedMaterial'&&
+    (m as THREE.LineDashedMaterial).scale!==1)throw new Error('CUSTOM_MATERIAL_UNSUPPORTED:LineDashedMaterial');
   const v=m as THREE.LineDashedMaterial;return {type:m.type as Material['type'],color:v.color?.getHex()??0xffffff,opacity:m.opacity,transparent:m.transparent,
    linewidth:v.linewidth??1,dashSize:v.dashSize??0,gapSize:v.gapSize??0,
    side:m.side,depthTest:m.depthTest,depthWrite:m.depthWrite,alphaTest:m.alphaTest,blending:m.blending};

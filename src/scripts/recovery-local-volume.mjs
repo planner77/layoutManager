@@ -6,6 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 const root=process.env.RECOVERY283_TEST_ROOT||'/data', maxFiles=100000, maxBytes=20*1024**3, maxMember=10*1024**3;
+// This standalone helper is also used inside prior Migrator images.
+const maxSceneBytes=52*1024*1024;
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const uuid='[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 const cadPath=new RegExp(`^${uuid}/${uuid}/original\\.(?:dxf|dwg)$`,'i');
@@ -52,7 +54,7 @@ function storageSnapshot(db,tableNames){
   }
   if(has('SceneAsset'))for(const row of db.prepare('SELECT id,storage_locator,byte_length,digest FROM "SceneAsset" ORDER BY id').all()){
     const match=scenePath.exec(row.storage_locator);
-    if(!match||match[1].toLowerCase()!==String(row.id).toLowerCase()||row.byte_length>32*1024*1024)throw Error('SCENE_LOCATOR');
+    if(!match||match[1].toLowerCase()!==String(row.id).toLowerCase()||row.byte_length>maxSceneBytes)throw Error('SCENE_LOCATOR');
     verifiedLocal(row.storage_locator,row.byte_length,row.digest);
     scene.push([row.id,row.storage_locator,row.byte_length,row.digest]);
   }

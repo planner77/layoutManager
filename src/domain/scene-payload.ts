@@ -1,9 +1,10 @@
-import { validateSceneAsset, validateSceneManifest, validSceneRef, type SceneManifest } from './cad-scene';
+import { CAD_SCENE_BUILDER, validateSceneAsset, validateSceneManifest, validSceneRef, type SceneManifest } from './cad-scene';
 import { validateSceneViewerData,type SceneViewerDataV2 } from './scene-viewer-data';
 import { sceneSha256 } from './scene-digest';
 import {validateShapeDtos} from './scene-shape';
 
-export const SCENE_PAYLOAD_LIMITS = Object.freeze({bytes:32*1024*1024,nodes:100_000,attributeScalars:2_000_000,depth:128});
+import {LEGACY_SCENE_PAYLOAD_LIMITS,SCENE_MAX_ARRAY_VALUES,SCENE_PAYLOAD_LIMITS} from './scene-limits';
+export {SCENE_PAYLOAD_LIMITS} from './scene-limits';
 
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -19,13 +20,17 @@ function fail(): never { throw new Error('SCENE_PAYLOAD_INVALID'); }
 function keys(value: Record<string, unknown>, allowed: string[]) {
   if (Object.keys(value).some(k => !allowed.includes(k))) fail();
 }
-/** Pure bounded validation of the selected S2 format. No Three/DOM/network/DB. */
-export function validateStoredScenePayload(bytes: Uint8Array, manifest: SceneManifest): void {
-  if (bytes.length > SCENE_PAYLOAD_LIMITS.bytes) fail();
+/** Pure bounded validation. The publication budget also counts historical v1 indices. */
+export function validateStoredScenePayload(bytes: Uint8Array, manifest: SceneManifest): {withinPublishBudget:boolean} {
+  const browser=manifest.scope.builder===CAD_SCENE_BUILDER;
+  if (bytes.length > (browser?SCENE_PAYLOAD_LIMITS:LEGACY_SCENE_PAYLOAD_LIMITS).bytes) fail();
   validateSceneManifest(manifest, {scope:manifest.scope,format:'CUSTOM_DTO',byteLength:bytes.length,sha256:sceneSha256(bytes)});
   const dto: unknown = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
   if (!record(dto) || dto.schema !== 1 && dto.schema !== 2) fail();
   const v2=dto.schema===2;
+  const expanded=browser&&v2;
+  const limits=expanded?SCENE_PAYLOAD_LIMITS:LEGACY_SCENE_PAYLOAD_LIMITS;
+  if(bytes.length>limits.bytes)fail();
   keys(dto,['schema','asset','root','viewerData']);
   const asset = validateSceneAsset(dto.asset);
   keys(dto.asset as unknown as Record<string,unknown>,['scope','sceneId','state','revision','objects']);
@@ -37,10 +42,11 @@ export function validateStoredScenePayload(bytes: Uint8Array, manifest: SceneMan
   if (asset.objects.length > SCENE_PAYLOAD_LIMITS.nodes || asset.state !== 'READY' || asset.sceneId !== manifest.sceneId ||
       asset.revision !== manifest.revision || JSON.stringify(asset.scope) !== JSON.stringify(manifest.scope)) fail();
   if(v2 && dto.viewerData===undefined)fail();
-  let count = 0, scalars = 0;
+  let count = 0, scalars = 0, legacyIndexScalars=0;
   const budget={scalars:0};
   const viewerData=dto.viewerData!==undefined?validateSceneViewerData(dto.viewerData,v2?asset:undefined,budget):undefined;
   scalars=budget.scalars;
+  if(scalars>limits.attributeScalars)fail();
   const nodeLayers=new Map<string,string|undefined>();
   const walk = (node: unknown, path: number[]) => {
     if (!record(node) || path.length > SCENE_PAYLOAD_LIMITS.depth || ++count > SCENE_PAYLOAD_LIMITS.nodes) fail();
@@ -63,31 +69,42 @@ export function validateStoredScenePayload(bytes: Uint8Array, manifest: SceneMan
         if(geometry.type==='ShapeGeometry'){
           if(geometry.shapes===undefined||geometry.curveSegments===undefined)fail();
           budget.scalars=scalars;validateShapeDtos(geometry.shapes,geometry.curveSegments,budget);scalars=budget.scalars;
+          if(scalars>limits.attributeScalars)fail();
         }else if(geometry.shapes!==undefined||geometry.curveSegments!==undefined)fail();
       }
       if (!record(geometry.attributes) || !record(geometry.attributes.position)) fail();
       for (const [name, attribute] of Object.entries(geometry.attributes)) {
-        if (!['position','normal','color','uv'].includes(name) || !record(attribute)) fail();
+        if ((!['position','normal','color','uv'].includes(name) && !(expanded&&name==='lineDistance')) || !record(attribute)) fail();
         keys(attribute,['itemSize','array','normalized','arrayType']);
         if (!uint(attribute.itemSize) || attribute.itemSize < 1 || attribute.itemSize > 4 ||
-            !Array.isArray(attribute.array) || attribute.array.length % attribute.itemSize ||
+            !Array.isArray(attribute.array) || attribute.array.length > SCENE_MAX_ARRAY_VALUES ||
+            attribute.array.length % attribute.itemSize ||
             typeof attribute.normalized !== 'boolean' || typeof attribute.arrayType !== 'string' ||
             !Object.hasOwn(arrays,attribute.arrayType)) fail();
-        scalars += attribute.array.length; if (scalars > SCENE_PAYLOAD_LIMITS.attributeScalars) fail();
+        scalars += attribute.array.length; if (scalars > limits.attributeScalars) fail();
         const range = arrays[attribute.arrayType];
         if (attribute.array.some(n => !finite(n) || range && (!Number.isInteger(n) || n < range[0] || n > range[1]) ||
             attribute.arrayType === 'Float32Array' && !Number.isFinite(Math.fround(n)))) fail();
         if (name === 'position') { if (attribute.itemSize !== 3) fail(); vertices = attribute.array.length / 3; }
       }
+      const distance=geometry.attributes.lineDistance;
+      if(distance!==undefined&&(!record(distance)||!['Line','LineSegments','LineLoop'].includes(node.type)||
+        geometry.type!=='BufferGeometry'||geometry.index!==null||distance.itemSize!==1||
+        distance.arrayType!=='Float32Array'||distance.normalized!==false||!Array.isArray(distance.array)||
+        distance.array.length!==vertices||!Array.isArray(node.materials)||
+        !node.materials.some(material=>record(material)&&material.type==='LineDashedMaterial')))fail();
       let indexArray:unknown=geometry.index;
       if(v2&&indexArray!==null){
         if(!record(indexArray))fail();keys(indexArray,['arrayType','array']);
         if(typeof indexArray.arrayType!=='string'||!['Uint16Array','Uint32Array'].includes(indexArray.arrayType)||!Array.isArray(indexArray.array))fail();
         indexArray=indexArray.array;
       }
-      if (indexArray !== null && (!Array.isArray(indexArray) || indexArray.length > 2_000_000 ||
+      if (indexArray !== null && (!Array.isArray(indexArray) || indexArray.length > SCENE_MAX_ARRAY_VALUES ||
           indexArray.some(n => !uint(n) || n >= vertices || v2 && record(geometry.index) && geometry.index.arrayType==='Uint16Array' && n>65535))) fail();
-      if(v2&&Array.isArray(indexArray)){scalars+=indexArray.length;if(scalars>SCENE_PAYLOAD_LIMITS.attributeScalars)fail();}
+      if(Array.isArray(indexArray)){
+        if(v2){scalars+=indexArray.length;if(scalars>limits.attributeScalars)fail();}
+        else legacyIndexScalars+=indexArray.length;
+      }
       const drawCount = Array.isArray(indexArray) ? indexArray.length : vertices;
       if(v2){if(!record(geometry.drawRange))fail();keys(geometry.drawRange,['start','count']);
         if(!uint(geometry.drawRange.start)||geometry.drawRange.start>drawCount||geometry.drawRange.count!==null&&
@@ -121,4 +138,5 @@ export function validateStoredScenePayload(bytes: Uint8Array, manifest: SceneMan
   if(sourceIndex?.state==='READY'){
     for(const binding of sourceIndex.bindings)if(binding.layer!==null&&nodeLayers.get(binding.sceneObjectId)!==binding.layer)fail();
   }
+  return {withinPublishBudget:scalars+legacyIndexScalars<=limits.attributeScalars};
 }

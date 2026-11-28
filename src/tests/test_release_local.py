@@ -144,7 +144,7 @@ class ReleaseTreeCompatTests(unittest.TestCase):
                  'files': copy.deepcopy(before['files'])}
         steps = {'0.61.0': ['COMPATIBLE', 'COMPATIBLE', 'MIGRATION'],
                  '0.61.1': ['COMPATIBLE', 'MIGRATION'], '0.62.0': ['MIGRATION']}[from_version]
-        steps = [*steps, *(['COMPATIBLE'] * ('0.63.0', '0.63.1', '0.64.0').index(to_version))]
+        steps = [*steps, *(['COMPATIBLE'] * ('0.63.0', '0.63.1', '0.64.0', '0.64.1').index(to_version))]
         plan = {'state': 'UPGRADE_MIGRATION_REQUIRED', 'from': from_version, 'to': to_version,
                 'steps': steps, 'requiresApproval': True, 'planId': 'e' * 64}
         return record, proof, before, after, histories, plan, {'migrationChecksum': checksum, 'steps': steps}
@@ -179,7 +179,7 @@ class ReleaseTreeCompatTests(unittest.TestCase):
 
     def test_exact_registered_migration_from_three_prior_releases(self):
         for source in ('0.61.0', '0.61.1', '0.62.0'):
-            for target in ('0.63.0', '0.63.1', '0.64.0'):
+            for target in ('0.63.0', '0.63.1', '0.64.0', '0.64.1'):
                 with self.subTest(source=source, target=target):
                     self.assertEqual(self.prove(self.fixture(source, target)), 2)
 

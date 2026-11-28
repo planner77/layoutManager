@@ -4,7 +4,8 @@
  */
 import {CAD_SCENE_CPU_BUILDER,cpuSceneScope,validateSceneManifest} from '../../domain/cad-scene';
 import {sceneSha256} from '../../domain/scene-digest';
-import {SCENE_PAYLOAD_LIMITS,validateStoredScenePayload} from '../../domain/scene-payload';
+import {LEGACY_SCENE_PAYLOAD_LIMITS} from '../../domain/scene-limits';
+import {validateStoredScenePayload} from '../../domain/scene-payload';
 export type CpuJobIdentity=Readonly<{
   versionId:string;sourceSha256:string;builder:string;payloadSchema:number;
   status:string;attempt:number;
@@ -30,7 +31,7 @@ export function inspectCpuCandidateForJob(input:Readonly<{
      source.length===0||sceneSha256(source)!==job.sourceSha256)
     fail('SCENE_CPU_SOURCE_MISMATCH');
   if(!(candidate.bytes instanceof Uint8Array)||candidate.bytes.length===0||
-     candidate.bytes.length>SCENE_PAYLOAD_LIMITS.bytes)
+     candidate.bytes.length>LEGACY_SCENE_PAYLOAD_LIMITS.bytes)
     fail('SCENE_CPU_CANDIDATE_INVALID');
   const raw=candidate.manifest;
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||!('scope' in raw)||

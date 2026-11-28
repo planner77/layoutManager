@@ -247,6 +247,7 @@ Issue #208은 서버 독립 Worker/영속 큐/Version별 Scene 작업 상태/안
 3. 서버 `READY_SCENE` 복원, 브라우저 검증 후보 `THREE_SCENE_ARTIFACT_READY`, 레거시 대체 표시 `FALLBACK_DXF_DISPLAYED_SCENE_FAILED`를 구분하고 후자에서는 Scene 저장 비활성/POST0. Scene 업로드 서버 권한·Revision/게시 검증 변경 금지.
 4. 민감 오류 전문·Stack·원본/좌표/Handle/SHA·내부 경로/토큰은 공개 Metric/화면/CI 출력에 기록하지 않는다. Browser-local 단계 통계는 Job/worker 로그가 아니다. Cancel/Renderer 전환/Version 변경은 stale 진단을 폐기한다.
 5. #212는 기존 브라우저 수동 변환 경로만 수정. 최초 DXF 업로드 후 server CPU-only 자동 Scene, Durable Job Queue, JobID/상태 UI는 #208 별도 AC. 필드/실 CAD·GPU 성능의 미확인 조건은 #113/#193. [구현 계약](Issue212.md).
+6. 0.64.1부터 Browser READY의 저장 크기는 52MiB, 전체 scalar는 800만 개다. 기존 개별 Shape·인덱스·노드·깊이 검사는 적용한다. 파선의 검증된 Float32 거리 속성을 저장하고 복원한다. [설계](Issue212.md#0641--운영-도면의-browser-ready-용량-보완)
 
 ---
 

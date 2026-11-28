@@ -426,6 +426,6 @@ test('P1-A2 fail-closed preparse: unsupported geometry, nested explosion, cycles
     .toThrowError('A2_SOURCE_LIMIT');
   expect(A2_EXPANSION_LIMIT).toBe(SCENE_PAYLOAD_LIMITS.nodes);
   expect(SCENE_PAYLOAD_LIMITS).toMatchObject({
-    bytes:32*1024*1024,nodes:100_000,attributeScalars:2_000_000,depth:128,
+    bytes:52*1024*1024,nodes:100_000,attributeScalars:8_000_000,depth:128,
   });
 });

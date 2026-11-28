@@ -26,3 +26,11 @@
 | TC-212-06 | `npm run typecheck`, `npm run lint`, 전체 Unit/Integration, Playwright General/Greenfield/G7/Legacy, Docker CI | 미실행, PR CI 시작 후 결과 모니터링 생략 |
 
 **조건부/미수용:** 실제 20MiB+ 고객 도면 입력·GPU/2PC, peak heap, 변환 p95·정밀 선택의 정확 원인, 최종 배포/OCI digest·시스템/업무 사용자 수용은 NOT VERIFIED (#113/#193). 성능·결함 해소·현장 합격을 단정하지 않는다. 로컬 회귀가 도는 환경이 아닌 원격 GitHub 파일 편집 환경이라 별도 터미널 테스트 PASS를 주장하지 않는다.
+
+## 0.64.1 — 운영 도면의 Browser READY 용량 보완
+
+운영 복제본 두 건의 기존 CUSTOM_DTO v2 후보는 각각 49,829,416바이트, 렌더 속성·인덱스·Shape 계산값 합계 7,610,417개였다. Browser v2를 전체 payload 52MiB와 누적 scalar 800만 개로 수용한다. 노드 100,000개, 깊이 128, 개별 ShapeGeometry와 정밀 선택 인덱스의 scalar 200만 개, 개별 속성·인덱스 배열 200만 개를 적용한다. CPU 후보와 기존 v1 읽기는 32MiB/200만 개 예산을 적용하고 신규 v1 게시의 합계에는 배열 인덱스도 포함한다. 원본 DXF 업로드 한도는 독립이다.
+
+Browser Builder가 만든 파선은 기존 v2 도형에 lineDistance를 기록한다. non-indexed Line 계열 BufferGeometry, 파선 재질, 정점마다 Float32 거리 하나를 검증하고 복원한다. 지원 Browser의 파선 scale 1을 확인한다. 기존 v1/v2 Scene은 현재 뷰어에서 계속 복원할 수 있다. 확장 한도로 저장된 Scene 또는 파선 속성이 들어간 Scene은 0.64.0의 검증 범위를 벗어날 수 있으므로 해당 쓰기 뒤 운영 복구는 작성과 호환되는 이미지와 검증된 복구점을 사용한다.
+
+실도면 두 버전의 검증 경로는 격리 G7에서 생성 → 저장 → 새 Viewer 복원(원본 GET 0) → 명시 원본 대조(원본 GET 1)이며, 복원 시 원래 파선·Scene 체크섬을 확인한다. 상한 초과·거리 개수 불일치·이전 포맷 회귀는 분리한다. 실제 운영 원본과 계정 값은 비공개 근거에만 둔다. [운영 도면 재현](IssueEvidence/206.md#2026-11-28--운영-dxf의-scene-생성-한도-재현)

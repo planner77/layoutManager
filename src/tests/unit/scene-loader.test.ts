@@ -22,6 +22,33 @@ async function packet(){
 }
 afterEach(()=>vi.unstubAllGlobals());
 describe('SC-14/15/16 Scene loader',()=>{
+  it('admits a measured 7.7 million scalar scene before serialization',()=>{
+    const root=new THREE.Group();
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(77_001),3));
+    for(let i=0;i<100;i++)root.add(new THREE.Line(geometry));
+    expect(preflightSceneRoot(root).attributeScalars).toBe(7_700_100);
+  });
+  it('rejects one oversized buffer even when the total geometry fits the expanded budget',async()=>{
+    const root=new THREE.Group();
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(2_000_001),3));
+    root.add(new THREE.Line(geometry,new THREE.LineBasicMaterial()));
+    await expect(serializeSourceScene(root,tagImportedTree(root,scope),'CUSTOM_DTO'))
+      .rejects.toMatchObject({limit:'attributeScalars'});
+  });
+  it('restores a scene that reaches the accepted node depth',async()=>{
+    const root=new THREE.Group();
+    let tail=root;
+    for(let i=0;i<128;i++){
+      const child=new THREE.Group();
+      tail.add(child);
+      tail=child;
+    }
+    const p=await serializeSourceScene(root,tagImportedTree(root,scope),'CUSTOM_DTO');
+    const restored=await restoreSourceScene(p.bytes,p.manifest,p.manifest);
+    expect(preflightSceneRoot(restored).maxDepth).toBe(128);
+  });
   it('checks SHA-256 on LAN HTTP with padding boundaries and binary bytes',()=>{
     for(const length of [0,1,3,55,56,63,64,65,127,128,10000]){
       const bytes=randomBytes(length);expect(sceneSha256(bytes)).toBe(createHash('sha256').update(bytes).digest('hex'));
@@ -152,6 +179,24 @@ describe('SC-14/15/16 Scene loader',()=>{
     const p=await serializeSourceScene(root,tagImportedTree(root,scope),'CUSTOM_DTO');
     expect(()=>validateStoredScenePayload(p.bytes,p.manifest)).not.toThrow();
     const dto=JSON.parse(new TextDecoder().decode(p.bytes));dto.root.children[0].materials.push(dto.root.children[0].materials[0]);
+    const bytes=new TextEncoder().encode(JSON.stringify(dto));
+    expect(()=>validateStoredScenePayload(bytes,{...p.manifest,byteLength:bytes.length,sha256:sceneSha256(bytes)})).toThrow();
+  });
+  it('round-trips dashed line distances and rejects a distance buffer with the wrong vertex count',async()=>{
+    const root=new THREE.Group();
+    const geometry=new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0,0,0),new THREE.Vector3(3,4,0),new THREE.Vector3(3,8,0),
+    ]);
+    const line=new THREE.Line(geometry,new THREE.LineDashedMaterial({dashSize:2,gapSize:1}));
+    line.computeLineDistances();
+    root.add(line);
+    const p=await serializeSourceScene(root,tagImportedTree(root,scope),'CUSTOM_DTO');
+    const restored=(await restoreSourceScene(p.bytes,p.manifest,p.manifest)).children[0] as THREE.Line;
+    expect(Array.from(restored.geometry.getAttribute('lineDistance').array)).toEqual([0,5,9]);
+    expect(restored.material).toMatchObject({type:'LineDashedMaterial',dashSize:2,gapSize:1});
+    const dto=JSON.parse(new TextDecoder().decode(p.bytes));
+    const distance=dto.root.children[0].geometry.attributes.lineDistance;
+    distance.array.pop();
     const bytes=new TextEncoder().encode(JSON.stringify(dto));
     expect(()=>validateStoredScenePayload(bytes,{...p.manifest,byteLength:bytes.length,sha256:sceneSha256(bytes)})).toThrow();
   });

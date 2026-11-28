@@ -5,6 +5,7 @@ import {validateSceneAsset,validateSceneManifest,validSceneRef,type SceneAsset,t
 import {sceneSha256} from '../../domain/scene-digest';
 import {validateSceneViewerData,type SceneViewerData,type SceneViewerDataV2} from '../../domain/scene-viewer-data';
 import {SCENE_PAYLOAD_LIMITS,validateStoredScenePayload} from '../../domain/scene-payload';
+import {LEGACY_SCENE_PAYLOAD_LIMITS,SCENE_MAX_ARRAY_VALUES} from '../../domain/scene-limits';
 import {SceneBuildLimitError,type SceneBuildPhase,type SceneBuildStats} from '../core/scene-build-diagnostics';
 import {validateShapeDtos} from '../../domain/scene-shape';
 import {writeShapeGeometry} from './scene-shape';
@@ -14,11 +15,11 @@ const digest=async(b:Uint8Array)=>sceneSha256(b);
 const rec=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const types=new Set(['Group','Object3D','Line','LineSegments','LineLoop','Mesh','Points','Sprite']);
 const forbidden=new Set(['url','src','uri','image','images','texture','textures','video','audio','script','scripts','callback','onload','onerror']);
-function safe(v:unknown,depth=0,path=""):void{
- if(depth>128)throw new Error('SCENE_DEPTH');
- if(Array.isArray(v)){if(v.length>2_000_000)throw new Error('SCENE_ARRAY');for(const x of v)safe(x,depth+1,path+"/[]");return;}
+function safe(v:unknown,maxDepth=128,depth=0,path=""):void{
+ if(depth>maxDepth)throw new Error('SCENE_DEPTH');
+ if(Array.isArray(v)){if(v.length>SCENE_MAX_ARRAY_VALUES)throw new Error('SCENE_ARRAY');for(const x of v)safe(x,maxDepth,depth+1,path+"/[]");return;}
  if(!rec(v)){if(typeof v==='number'&&!Number.isFinite(v))throw new Error('SCENE_NONFINITE:'+path);return;}
- for(const [k,x] of Object.entries(v)){if(forbidden.has(k.toLowerCase()))throw new Error('SCENE_EXTERNAL_RESOURCE');safe(x,depth+1,path+"/"+k);}
+ for(const [k,x] of Object.entries(v)){if(forbidden.has(k.toLowerCase()))throw new Error('SCENE_EXTERNAL_RESOURCE');safe(x,maxDepth,depth+1,path+"/"+k);}
 }
 function sanitizeTree(tree:THREE.Object3DJSON):THREE.Object3DJSON{
  const walk=(node:Record<string,unknown>)=>{const data=rec(node.userData)?node.userData:{};
@@ -82,7 +83,8 @@ export function preflightSceneRoot(root:THREE.Object3D):ScenePreflightStats{
    if(geometry.isBufferGeometry){
     const indices=geometry.index?.array.length??0;
     attributeScalars+=indices;
-    if(attributeScalars>SCENE_PAYLOAD_LIMITS.attributeScalars)throw new SceneBuildLimitError('attributeScalars');
+    if(indices>SCENE_MAX_ARRAY_VALUES||attributeScalars>SCENE_PAYLOAD_LIMITS.attributeScalars)
+      throw new SceneBuildLimitError('attributeScalars');
     if(geometry.type==='ShapeGeometry'){
       const shape=writeShapeGeometry(geometry as THREE.ShapeGeometry);
       const budget={scalars:attributeScalars};validateShapeDtos(shape.shapes,shape.curveSegments,budget);
@@ -92,7 +94,8 @@ export function preflightSceneRoot(root:THREE.Object3D):ScenePreflightStats{
      const length=(attribute as THREE.BufferAttribute).array?.length;
      if(typeof length==='number'&&Number.isSafeInteger(length)){
       attributeScalars+=length;
-      if(attributeScalars>SCENE_PAYLOAD_LIMITS.attributeScalars)throw new SceneBuildLimitError('attributeScalars');
+      if(length>SCENE_MAX_ARRAY_VALUES||attributeScalars>SCENE_PAYLOAD_LIMITS.attributeScalars)
+        throw new SceneBuildLimitError('attributeScalars');
      }
     }
    }
@@ -135,7 +138,8 @@ export async function serializeSourceScene(root:THREE.Object3D,asset:SceneAsset,
    payload={asset:readyAsset,tree};
   }
   bytes=enc.encode(JSON.stringify({...payload,...(format==='CUSTOM_DTO'||viewerData?{viewerData:effectiveData}:{})}));
-  if(bytes.length>SCENE_PAYLOAD_LIMITS.bytes)throw new SceneBuildLimitError('bytes');
+  const maxBytes=format==='CUSTOM_DTO'?SCENE_PAYLOAD_LIMITS.bytes:LEGACY_SCENE_PAYLOAD_LIMITS.bytes;
+  if(bytes.length>maxBytes)throw new SceneBuildLimitError('bytes');
  }finally{for(const [node,data] of backup)node.userData=data;}
  const manifest:SceneManifest={scope:asset.scope,sceneId:asset.sceneId,format,state:'READY',
   revision:asset.revision,byteLength:bytes.length,sha256:await digest(bytes)};
@@ -155,7 +159,9 @@ export async function restoreSourceScene(bytes:Uint8Array,manifest:SceneManifest
  if(expected.format==='CUSTOM_DTO'){
   if(parsed.schema!==1&&parsed.schema!==2||!rec(parsed.root))throw new Error('SCENE_CUSTOM_SCHEMA_INVALID');
   validateStoredScenePayload(bytes,manifest);
-  safe(parsed);return fromCustomDto(parsed as CustomSceneDto);
+  // The domain validator already bounds Scene nodes. Their children arrays
+  // add a JSON level at every edge, plus the typed metadata at the leaf.
+  safe(parsed,SCENE_PAYLOAD_LIMITS.depth*2+16);return fromCustomDto(parsed as CustomSceneDto);
  }
  inspect(parsed.tree,asset);
  return new THREE.ObjectLoader().parse(parsed.tree as THREE.Object3DJSON);

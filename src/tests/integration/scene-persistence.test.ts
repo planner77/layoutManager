@@ -231,6 +231,30 @@ describe('#164 Scene S3 immutable persistence',()=>{
     expect((await status(revoked)).status).toBe(401);
     expect((await record(revoked)).lastSeenAt).toBe(revoked.issuedAt);
   });
+  test('verifies an exact historical v1 retry without admitting the same over-budget bytes as a new write',async()=>{
+    const f=await setup();
+    const template=payload(f.versionId,f.sha);
+    const dto=JSON.parse(template.bytes.toString('utf8'));
+    const scope=template.manifest.scope;
+    const treePath=[0];
+    const ref=createSceneRef(scope,'DXF_IMPORTED',importedId(scope,treePath),{treePath});
+    const matrix=dto.root.matrix;
+    dto.asset.objects.push({ref,treePath,kind:'Line',visible:true,transform:matrix,revision:0});
+    dto.root.children.push({type:'Line',name:'legacy',visible:true,matrix,ref,children:[],geometry:{
+      attributes:{position:{itemSize:3,array:Array(1_100_001).fill(0),normalized:false,arrayType:'Float32Array'}},
+      index:Array(900_000).fill(0),groups:[],
+    }});
+    const bytes=Buffer.from(JSON.stringify(dto));
+    const digest=createHash('sha256').update(bytes).digest('hex');
+    const manifest={...template.manifest,byteLength:bytes.length,sha256:digest};
+    await expect(f.repo.publish(f.versionId,manifest,bytes,null,f.proof)).rejects.toMatchObject({code:'SCENE_INVALID'});
+    const assetId=randomUUID(),loc=f.storage.locator(assetId);
+    await f.storage.putVerified(loc,bytes,digest);
+    await f.db.sceneAsset.create({data:{id:assetId,versionId:f.versionId,sourceSha256:f.sha,
+      manifestJson:JSON.stringify(manifest),digest,byteLength:bytes.length,format:'CUSTOM_DTO',storageLocator:loc}});
+    await f.db.currentScene.create({data:{versionId:f.versionId,assetId,revision:0}});
+    await expect(f.repo.publish(f.versionId,manifest,bytes,null,f.proof)).resolves.toMatchObject({status:'READY',assetId,revision:0});
+  },30_000);
   test('publish, reopen, idempotent retry, replacement CAS and old immutable content',async()=>{
     const f=await setup(),first=payload(f.versionId,f.sha);
     expect(await f.repo.status(f.versionId)).toEqual({status:'MISSING'});

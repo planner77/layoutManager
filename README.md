@@ -6,7 +6,7 @@ Three DXF에서 **보기 → 배경색 설정**을 열어 색상 선택기, 팔�
 
 저장된 Browser READY Scene에서는 **보기 → 원본 DXF 색상 대조**로 과거에 검정에서 흰색으로 바뀐 재질을 확인할 수 있습니다. 형상과 원래 색이 확인된 재질은 밝은 배경에서 검정으로 그립니다. 보정은 현재 Viewer에 적용되며 저장 Scene과 내보내기 색은 유지됩니다. [지원 범위](out/Issues215-206.md#206-저장-scene의-명시-원본-대조)
 
-Scene 저장 후보는 변환 결과의 자원 검사를 통과해야 합니다. `SCENE_ASSET_TOO_LARGE`가 표시되면 해당 Version의 원본은 dxf-viewer에서 볼 수 있으며, 이 생성 시도로는 저장용 Scene이 만들어지지 않습니다. 원본 DXF 용량과 저장용 Scene 용량은 각각 검사합니다. [운영 도면 확인 결과](out/IssueEvidence/206.md#2026-11-28--운영-dxf의-scene-생성-한도-재현)
+Scene 저장 후보는 변환 결과의 자원 검사를 통과해야 합니다. `SCENE_ASSET_TOO_LARGE`가 표시되면 해당 Version의 원본은 dxf-viewer에서 볼 수 있으며, 이 생성 시도로는 저장용 Scene이 만들어지지 않습니다. 원본 DXF 용량과 저장용 Scene 용량은 각각 검사합니다. 0.64.1의 저장용 Scene 한도는 52MiB와 변환 값 800만 개입니다. [운영 도면 확인 결과](out/IssueEvidence/206.md#2026-11-28--운영-dxf의-scene-생성-한도-재현)
 
 ## 개발 시작
 

@@ -81,6 +81,7 @@ export class SceneRepository {
        typeof expectedRevision==='number'&&expectedRevision<0||bytes.length<1||bytes.length>SCENE_MAX_BYTES)throw malformed();
     const version=await this.version(versionId);
     let manifest:SceneManifest;
+    let withinPublishBudget:boolean;
     try{
       if(!exact(rawManifest,['scope','sceneId','format','state','revision','byteLength','sha256'])||
         !exact(rawManifest.scope,['versionId','sourceSha256','schema','builder','renderer','frame','sourceUnit']))
@@ -88,7 +89,7 @@ export class SceneRepository {
       const candidate=rawManifest as SceneManifest;
       const scope=sceneScope(versionId,version.sha256,candidate.scope.sourceUnit);
       manifest=validateSceneManifest(candidate,{scope,format:'CUSTOM_DTO',byteLength:bytes.length,sha256:candidate.sha256});
-      validateStoredScenePayload(bytes,manifest);
+      ({withinPublishBudget}=validateStoredScenePayload(bytes,manifest));
     }catch{throw malformed();}
     const manifestJson=JSON.stringify(manifest);
     const existing=await writeTransaction(this.db,async tx=>{
@@ -112,6 +113,7 @@ export class SceneRepository {
         if(expectedRevision!==existing.revision)throw error;
       }
     }
+    if(!withinPublishBudget)throw malformed();
     const assetId=randomUUID(),locator=this.storage.locator(assetId);
     await this.db.sceneOrphanJob.create({data:{id:randomUUID(),assetId,storageLocator:locator,state:'PREPARING'}});
     try{

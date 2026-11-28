@@ -1,7 +1,8 @@
 import type { CadTextIndex } from './text-index';
 import { ViewerLoadError } from './viewer-load-error';
-import {storedSceneScope,validateSceneManifest,type SceneManifest} from '../../domain/cad-scene';
+import {CAD_SCENE_BUILDER,storedSceneScope,validateSceneManifest,type SceneManifest} from '../../domain/cad-scene';
 import {validateStoredScenePayload} from '../../domain/scene-payload';
+import {LEGACY_SCENE_PAYLOAD_LIMITS,SCENE_PAYLOAD_LIMITS} from '../../domain/scene-limits';
 export type ReadyScene = Readonly<{bytes:Uint8Array;manifest:SceneManifest;assetId:string;revision:number}>;
 /** One immutable download per mounted version, shared by renderer attempts. */
 export class ViewerSource {
@@ -26,7 +27,8 @@ export class ViewerSource {
       // builder string or skip full manifest/DTO integrity validation.
       const scope=storedSceneScope(versionId,sourceSha256,manifest?.scope);
       validateSceneManifest(manifest,{scope,format:'CUSTOM_DTO',byteLength:manifest.byteLength,sha256:manifest.sha256});
-      if(manifest.byteLength>32*1024*1024||!Number.isSafeInteger(value.revision)||value.revision<0||
+      const limits=scope.builder===CAD_SCENE_BUILDER?SCENE_PAYLOAD_LIMITS:LEGACY_SCENE_PAYLOAD_LIMITS;
+      if(manifest.byteLength>limits.bytes||!Number.isSafeInteger(value.revision)||value.revision<0||
         typeof value.assetId!=='string'||!/^[a-f0-9-]{36}$/.test(value.assetId)||
         value.contentUrl!==`${endpoint}/content?assetId=${value.assetId}`)throw new Error('SCENE_RESPONSE_INVALID');
       const content=await fetch(value.contentUrl,{signal,credentials:'same-origin',cache:'no-store'});

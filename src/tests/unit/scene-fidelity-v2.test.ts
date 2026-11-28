@@ -112,11 +112,29 @@ describe('FX01/FX02 v2 geometry and material fidelity',()=>{
   expect(storedSceneFidelityProfile(v1.bytes)).toEqual({render:'LEGACY_FIDELITY_UNKNOWN',sourceIndex:'UNAVAILABLE',action:'REBUILD_REQUIRED'});
   expect(v1.bytes).toEqual(original);
  });
- it('charges v2 index arrays against the same 2M scalar budget',async()=>{
+ it('charges v2 index arrays against the expanded Browser scalar budget',async()=>{
   const p=await scene();const value=JSON.parse(new TextDecoder().decode(p.bytes));
-  value.root.children[0].geometry.attributes.position.array=Array(1_100_001).fill(0);
-  value.root.children[0].geometry.index={arrayType:'Uint16Array',array:Array(900_000).fill(0)};
-  const changed=packet(value,p.manifest);
-  expect(()=>validateStoredScenePayload(changed.bytes,changed.manifest)).toThrow();
+  for(const node of value.root.children){
+   const position={...node.geometry.attributes.position,array:Array(1_800_000).fill(0)};
+   node.geometry.attributes={position};
+   node.geometry.index={arrayType:'Uint16Array',array:Array(800_000).fill(0)};
+  }
+  const accepted=packet(value,p.manifest);
+  expect(validateStoredScenePayload(accepted.bytes,accepted.manifest).withinPublishBudget).toBe(true);
+  value.root.children[0].geometry.index.array=Array(1_100_000).fill(0);
+  const over=packet(value,p.manifest);
+  expect(()=>validateStoredScenePayload(over.bytes,over.manifest)).toThrow();
+ },20_000);
+ it('charges legacy indices on new publication while retaining historical reads',async()=>{
+  const root=new THREE.Group();
+  root.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0),new THREE.Vector3(1,1,0)]),new THREE.LineBasicMaterial()));
+  const p=await serializeSourceScene(root,tagImportedTree(root,scope),'CUSTOM_DTO');
+  const old=JSON.parse(new TextDecoder().decode(p.bytes));old.schema=1;delete old.viewerData.sourceIndex;
+  const line=old.root.children[0];
+  delete line.geometry.type;delete line.geometry.drawRange;delete line.materials;
+  line.geometry.attributes.position.array=Array(1_100_001).fill(0);
+  line.geometry.index=Array(900_000).fill(0);
+  const legacy=packet(old,p.manifest);
+  expect(validateStoredScenePayload(legacy.bytes,legacy.manifest).withinPublishBudget).toBe(false);
  });
 });
