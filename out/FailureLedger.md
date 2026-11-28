@@ -4093,6 +4093,7 @@ Root의39f8c39 archive build는 보안 finding 후13:18:54UTC 의도적으로 �
 - 두 번째 실행 `issue-206-20261128T070513-d31a21e6daf1`의 선택 브라우저 41/42에서 기존 #38의 대체 DXF 외곽선 목록 비활성 기대가 실패했다. #201부터 두 DXF 렌더러는 탐색 메뉴를 열 수 있으므로 해당 시험을 현재 계약에 맞추었다. 대체 DXF의 외곽선 생성과 레이어 기능 비활성 검사는 유지한다.
 - Chromium 실제 탭 확대의 초기 fixture에서 3회 service worker 대기가 종료됐다. Playwright config가 headless shell 실행 경로를 상속한 상태였다. 확장 사용이 가능한 전체 Chromium 실행 경로를 명시한 뒤 실제 200%와 키보드 시험이 통과했다. 최초 로그는 `data/issue206/retest-browser.log`, `zoom.log`, `zoom2.log`에 있다. 재시험은 `zoom3.log`에 있다.
 - 세 번째 실행 `issue-206-20261128T071606-1fef69609d7c`의 선택 브라우저 40/42에서 포커스와 목록 locator 2건이 실패했다. 200% 시험은 기본 레이어 Drawer의 Escape 닫기 뒤 예약된 작업 버튼 포커스 복귀와 시험의 프로그램 포커스가 겹쳤다. 실제 작업 버튼 복귀를 확인하고 Shift+Tab으로 보기 메뉴로 이동한다. TC-124-LAYOUT의 페이지 전체 텍스트 조회는 스트리밍 DOM에 같은 문구가 두 번 있을 때 실패했다. 검색 form에서 추가 필터를 찾도록 범위를 명시한다.
+- AC-BG-05 Builder 대조에서 합성 LINE의 `420=0` 단독 입력을 Browser가 검정으로 변환할 것이라는 검사 가정이 실패했다. 실제 CUSTOM_DTO의 material은 `ffffff`였다. `62=0` 검정과 `62=1` 빨강 대조군을 포함해 관측 색을 검증했다. 초기 실패 로그 SHA256 `d27ae8e92b0260af65b341adf3a528d51c51799159b321abc5ffbd3536dab201`. [재시험 기록](IssueEvidence/206.md#2026-11-28--ac-bg-05-builder-출처-대조)
 
 - Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T065944-55b0975a084f` · `affected-integration` · `FAIL` · code `1` · module `affected-integration` · cause UNKNOWN · fix pending fingerprint `1dd8d0c7454cede0f0c586fffd826ab4faa5d272d26916f6eda8e39ea43f5dc1` · retest pending.
 
