@@ -10,13 +10,15 @@ import path from 'node:path';
 
 const database='/data/db/cad.sqlite',root='/data/cad';
 const marker='/data/ci-scene-p1d-ownership';
+const expectedMarker=process.env.G7_P1D_OWNERSHIP_MARKER??'P1D_CI_ONLY';
 const actions=new Set(['inspect','tamper']);
 const [action,id]=process.argv.slice(2);
 const fail=code=>{throw new Error(code);};
 if(!actions.has(action)||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id??'')){
   fail('P1D_PROBE_ARGUMENT_DENIED');
 }
-if(!existsSync(marker)||readFileSync(marker,'utf8')!=='P1D_CI_ONLY\n'){
+if(!['P1D_CI_ONLY','P1D_LOCAL_ONLY'].includes(expectedMarker)||
+   !existsSync(marker)||readFileSync(marker,'utf8')!==expectedMarker+'\n'){
   fail('P1D_PROBE_NOT_OWNED');
 }
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');

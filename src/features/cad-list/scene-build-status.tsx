@@ -27,7 +27,7 @@ const errorNames:Readonly<Record<string,string>>={
   SCENE_SOURCE_DIGEST_MISMATCH:'원본 무결성 확인 실패',
   SCENE_SOURCE_UNAVAILABLE:'원본 파일을 확인할 수 없습니다',
   SCENE_VALIDATE_FAILED:'Scene 검증 오류',SCENE_PUBLISH_CONFLICT:'Scene 게시 충돌',
-  SCENE_CONVERTER_UNAVAILABLE:'지원하지 않는 도면 형식',
+  SCENE_CONVERTER_UNAVAILABLE:'자동 Scene 생성에서 지원하지 않는 DXF 구성입니다',
   SCENE_FONT_UNAVAILABLE:'도면 글꼴을 준비하지 못했습니다',
   SCENE_SERIALIZE_FAILED:'Scene 데이터 생성 오류',
   SCENE_ASSET_TOO_LARGE:'Scene 데이터 크기 제한 초과',

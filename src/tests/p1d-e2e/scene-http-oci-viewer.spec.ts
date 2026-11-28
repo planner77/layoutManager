@@ -6,7 +6,7 @@ const origin=process.env.G7_P1D_ORIGIN!;
 const volume=process.env.G7_P1D_VOLUME!;
 const sourceCommit=process.env.G7_P1D_SOURCE_SHA!;
 const probeSource=process.env.G7_P1D_PROBE!;
-const workerImage='cad-layout-viewer:ci-cpu-worker';
+const workerImage=process.env.G7_P1D_WORKER_IMAGE!;
 const adminPassword='p1d-admin-changed-secret';
 const editorPassword='p1d-editor-changed-secret';
 const dx=Buffer.from([
@@ -22,13 +22,22 @@ const unsupported=Buffer.from([
 const sha=(bytes:Buffer)=>createHash('sha256').update(bytes).digest('hex');
 
 function requireOwned():void{
-  if(process.env.GITHUB_ACTIONS!=='true'||
-     process.env.GITHUB_EVENT_NAME!=='pull_request'||
-     !/^layoutmanager-ci-p1d-\d+-\d+$/.test(volume)||
+  const ci=process.env.G7_P1D_MODE==='ci'&&process.env.GITHUB_ACTIONS==='true'&&
+    process.env.GITHUB_EVENT_NAME==='pull_request'&&
+    /^layoutmanager-ci-p1d-\d+-\d+$/.test(volume)&&
+    workerImage==='cad-layout-viewer:ci-cpu-worker';
+  const localRun=process.env.G7_P1D_LOCAL_RUN_ID??'';
+  const local=process.env.G7_P1D_MODE==='local'&&process.env.GITHUB_ACTIONS!=='true'&&
+    /^[A-Za-z0-9-]{1,80}$/.test(localRun)&&
+    volume===`layoutmanager-vl-p1d-${localRun.toLowerCase()}`&&
+    /^[a-f0-9]{64}$/.test(process.env.G7_P1D_SOURCE_FINGERPRINT??'')&&
+    /^sha256:[a-f0-9]{64}$/.test(workerImage);
+  if((!ci&&!local)||
      !/^[a-f0-9]{40}$/.test(sourceCommit)||
+     !['P1D_CI_ONLY','P1D_LOCAL_ONLY'].includes(process.env.G7_P1D_OWNERSHIP_MARKER??'')||
      !probeSource.endsWith('/src/tests/oci/scene-p1d-probe.mjs')||
      !/^http:\/\/127\.0\.0\.1:\d{4,5}$/.test(origin)){
-    throw new Error('P1D_OWNED_CI_REQUIRED');
+    throw new Error('P1D_OWNED_DISPOSABLE_REQUIRED');
   }
 }
 const shared=[
@@ -43,6 +52,7 @@ const shared=[
   '-e','G7_AUTH_ENABLED=true','-e','G7_CAD_WRITE_CUTOVER_ENABLED=true',
   '-e','G7_RUNTIME_ORIGIN='+origin,'-e','G7_RUNTIME_ALLOW_HTTP=true',
   '-e','SCENE_AUTO_BUILD_ENABLED=true','-e','SCENE_CPU_WORKER_ENABLED=true',
+  '-e','G7_P1D_OWNERSHIP_MARKER='+process.env.G7_P1D_OWNERSHIP_MARKER,
 ];
 const sandbox=[
   '--network','none','--read-only','--user','10001:10001',
@@ -190,10 +200,10 @@ test('#225 P1-D G7 Editor HTTP upload -> detached OCI Worker -> new authenticate
   });
   expect(initial.status(),await initial.text()).toBe(200);
 
-  const editorContext=await browser.newContext({baseURL:origin});
+  let editorContext:BrowserContext|null=await browser.newContext({baseURL:origin});
   let consumer:BrowserContext|null=null;
   try{
-    const editor=await editorContext.newPage();
+    let editor=await editorContext.newPage();
     await signIn(editor,'p1d-editor',editorPassword);
     const editorSession=await (await editor.request.get('/api/g7-runtime/auth/session')).json() as Access;
     expect(editorSession.actor.id).toBe(editorId);
@@ -219,15 +229,22 @@ test('#225 P1-D G7 Editor HTTP upload -> detached OCI Worker -> new authenticate
     const pre=probe(good.id);
     expect(pre).toMatchObject({job:{status:'QUEUED',attempt:0},pointer:null,assets:0,originalShaValid:true});
     expect(pre.uploaded).toBe(1);
+    await editor.goto('/');
+    await expect(editor.locator(`#version-${good.id}`).getByText('생성 대기',{exact:true})).toBeVisible();
+    const sourceCookie=(await editorContext.cookies()).find(x=>x.name==='cad_session')?.value;
+    expect(sourceCookie).toBeTruthy();
+    // Publication must happen after the uploading browser context is gone.
+    await editorContext.close();
+    editorContext=null;
     console.info('P1D_PHASE:HTTP_UPLOAD_QUEUED');
     const worker=workerTick();
     expect(worker).toMatchObject({outcome:'PUBLISHED',jobId:good.sceneBuild!.jobId});
-    expect(await state(editor.request,good.id)).toBe('READY');
+    expect(await state(page.request,good.id)).toBe('READY');
     const published=probe(good.id);
     expect(published).toMatchObject({job:{status:'READY',attempt:1},
       assets:1,originalShaValid:true,published:1});
     expect(published.pointer?.revision).toBe(0);
-    const ready=await editor.request.get('/api/cad-files/'+good.id+'/scene');
+    const ready=await page.request.get('/api/cad-files/'+good.id+'/scene');
     expect(ready.status()).toBe(200);
     const status=await ready.json() as {status:string;assetId:string;contentUrl:string;
       manifest:{scope:{versionId:string;sourceSha256:string;builder:string};sha256:string}};
@@ -236,7 +253,7 @@ test('#225 P1-D G7 Editor HTTP upload -> detached OCI Worker -> new authenticate
     expect(status.manifest.scope.versionId).toBe(good.id);
     expect(status.manifest.scope.sourceSha256).toBe(sha(dx));
     expect(status.manifest.scope.builder).toContain('node-cpu-line');
-    const contentResponse=await editor.request.get(status.contentUrl);
+    const contentResponse=await page.request.get(status.contentUrl);
     expect(contentResponse.status()).toBe(200);
     const bytes=await contentResponse.body();
     expect(sha(bytes)).toBe(status.manifest.sha256);
@@ -269,10 +286,11 @@ test('#225 P1-D G7 Editor HTTP upload -> detached OCI Worker -> new authenticate
     });
     await fresh.route('**'+original,route=>route.abort());
     await signIn(fresh,'p1d-editor',editorPassword);
-    const sourceCookie=(await editorContext.cookies()).find(x=>x.name==='cad_session')?.value;
     const freshCookie=(await consumer.cookies()).find(x=>x.name==='cad_session')?.value;
     expect(freshCookie).toBeTruthy();
     expect(freshCookie).not.toBe(sourceCookie);
+    await fresh.goto('/');
+    await expect(fresh.locator(`#version-${good.id}`).getByText('Scene 완료',{exact:true})).toBeVisible();
     await fresh.goto('/cad/versions/'+good.id+'/viewer?renderer=three-dxf-viewer');
     await expect(fresh.getByTestId('scene-status')).toContainText('저장된 Scene Asset 복원');
     // P1-D CPU LINE validates/paints the complete supported LINE geometry but
@@ -283,7 +301,18 @@ test('#225 P1-D G7 Editor HTTP upload -> detached OCI Worker -> new authenticate
       .toHaveText('도면 일부 표시 완료');
     await expect(fresh.getByTestId('viewer-coverage'))
       .toContainText('원본 정밀 선택 인덱스를 사용할 수 없습니다');
-    await expect(fresh.getByTestId('cad-canvas').locator('canvas')).toHaveCount(1);
+    const canvas=fresh.getByTestId('cad-canvas').locator('canvas');
+    await expect(canvas).toHaveCount(1);
+    const layerPanel=fresh.getByRole('complementary',{name:'전체 화면 레이어'});
+    const layer0=layerPanel.getByRole('checkbox',{name:'0',exact:true});
+    await expect(layer0).toBeChecked();
+    const layerVisible=await canvas.screenshot();
+    await layer0.uncheck();
+    await expect(layer0).not.toBeChecked();
+    await expect.poll(async()=>(await canvas.screenshot()).equals(layerVisible)).toBe(false);
+    await layer0.check();
+    await expect(layer0).toBeChecked();
+    await expect.poll(async()=>(await canvas.screenshot()).equals(layerVisible)).toBe(true);
     await fresh.reload();
     await expect(fresh.getByTestId('scene-status')).toContainText('저장된 Scene Asset 복원');
     await expect(fresh.getByTestId('cad-viewer-shell').getByRole('status'))
@@ -294,8 +323,17 @@ test('#225 P1-D G7 Editor HTTP upload -> detached OCI Worker -> new authenticate
     expect(originalGets).toBe(0);
     console.info('P1D_PHASE:VIEWER_PARTIAL_PRECISION_WARNING_VERIFIED');
 
+    // A third signed context performs negative uploads; the positive uploader
+    // remains closed before and during its worker tick.
+    editorContext=await browser.newContext({baseURL:origin});
+    editor=await editorContext.newPage();
+    await signIn(editor,'p1d-editor',editorPassword);
+    const negativeSession=await (await editor.request.get('/api/g7-runtime/auth/session')).json() as Access;
+    expect(negativeSession.actor.id).toBe(editorId);
+    const negativeHeaders={origin,'x-csrf-token':negativeSession.csrfToken};
+
     // Negative: new queued version loses Editor's Site grant after upload.
-    const revoked=await upload(editor.request,headers,keys,'p1d-revoke',dx);
+    const revoked=await upload(editor.request,negativeHeaders,keys,'p1d-revoke',dx);
     expect(revoked.sceneBuild?.status).toBe('QUEUED');
     const revokeStartedAt=new Date().toISOString();
     try{
@@ -315,7 +353,7 @@ test('#225 P1-D G7 Editor HTTP upload -> detached OCI Worker -> new authenticate
     console.info('P1D_PHASE:REVOKED_PUBLISH_DENIED');
 
     await grant(page.request,adminHeaders,editorId,'site',keys.site,'grant');
-    const altered=await upload(editor.request,headers,keys,'p1d-sha',dx);
+    const altered=await upload(editor.request,negativeHeaders,keys,'p1d-sha',dx);
     expect(altered.sceneBuild?.status).toBe('QUEUED');
     expect(probe(altered.id,'tamper').originalShaValid).toBe(false);
     expect(workerTick().code).toBe('SCENE_SOURCE_DIGEST_MISMATCH');
@@ -324,11 +362,16 @@ test('#225 P1-D G7 Editor HTTP upload -> detached OCI Worker -> new authenticate
     expect(probe(good.id).pointer?.assetId).toBe(status.assetId);
     console.info('P1D_PHASE:SOURCE_SHA_TAMPER_DENIED');
 
-    const invalid=await upload(editor.request,headers,keys,'p1d-unsupported-circle',unsupported);
+    const invalid=await upload(editor.request,negativeHeaders,keys,'p1d-unsupported-circle',unsupported);
     expect(invalid.sceneBuild?.status).toBe('QUEUED');
     expect(workerTick().code).toBe('SCENE_CONVERTER_UNAVAILABLE');
     expect(probe(invalid.id)).toMatchObject({job:{status:'FAILED',
       lastCode:'SCENE_CONVERTER_UNAVAILABLE'},pointer:null,assets:0,originalShaValid:true});
+    await editor.goto('/');
+    const invalidRow=editor.locator(`#version-${invalid.id}`);
+    await expect(invalidRow.getByText('생성 실패',{exact:true})).toBeVisible();
+    await expect(invalidRow.getByText('자동 Scene 생성에서 지원하지 않는 DXF 구성입니다',
+      {exact:true})).toBeVisible();
     expect(probe(good.id)).toMatchObject({pointer:{assetId:status.assetId},
       assets:1,published:1,originalShaValid:true});
     expect(workerTick().outcome).toBe('IDLE');
@@ -339,6 +382,6 @@ test('#225 P1-D G7 Editor HTTP upload -> detached OCI Worker -> new authenticate
     }));
   }finally{
     await consumer?.close();
-    await editorContext.close();
+    await editorContext?.close();
   }
 });

@@ -250,6 +250,8 @@ def manifest(profile: str, risks: list[str], paths: list[str], fixture: str | No
         if "worker" in risks or "scene" in risks or profile == "release":
             add("scene-worker-integration", ["npx", "vitest", "run", "tests/integration/g7-scene-worker-upgrade-recovery.test.ts", "tests/integration/scene-cpu-worker-real-g7.test.ts"], "real worker persistence/recovery integration", timeout=1200)
             add("scene-worker-oci", ["bash", "src/tests/oci/scene-cpu-worker-proof.sh", "--local"], "disposable actual OCI worker proof", cwd=".", timeout=1800)
+            add("scene-http-oci-viewer", ["bash", "src/tests/oci/scene-p1d-journey.sh", "--local"],
+                "signed HTTP upload through pinned OCI worker to fresh authenticated Viewer", cwd=".", timeout=900)
         if profile == "release":
             if recovery_input:
                 add("external-baseline-upgrade", ["python3", "scripts/verify_local_recovery.py", "--input", recovery_input],
@@ -270,9 +272,10 @@ def manifest(profile: str, risks: list[str], paths: list[str], fixture: str | No
         executable = item["argv"][0]
         if not shutil.which(executable):
             item["missing"] = executable
-        elif (item["argv"][1:2] == ["scripts/verify_local_docker.py"] or item["id"] == "scene-worker-oci") and not shutil.which("docker"):
+        elif (item["argv"][1:2] == ["scripts/verify_local_docker.py"] or
+              item["id"] in ("scene-worker-oci", "scene-http-oci-viewer")) and not shutil.which("docker"):
             item["missing"] = "docker"
-        elif item["id"] in ("docker-roles", "scene-worker-oci"):
+        elif item["id"] in ("docker-roles", "scene-worker-oci", "scene-http-oci-viewer"):
             try:
                 daemon = subprocess.run(["docker", "info", "--format", "{{.ServerVersion}}"],
                                         cwd=ROOT, capture_output=True, timeout=5)

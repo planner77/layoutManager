@@ -1,8 +1,5 @@
-/** #225/B2-A: bounded, standalone Node CPU DXF conversion candidate.
- * This intentionally supports an extremely narrow 2D LINE subset. It MUST NOT
- * be wired to Job READY or SceneRepository publish until provenance, background
- * authorization, an isolated worker and deployment gates are implemented.
- * No WebGLRenderer, browser DOM or three-dxf-viewer runtime is used.
+/** Bounded 2D LINE conversion for the isolated CPU Worker. The caller owns
+ * Job authorization and publication. The converter uses no browser or WebGL.
  */
 import * as THREE from 'three';
 import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
@@ -149,10 +146,7 @@ export function parseCpuLineOnlyDxf(bytes:Uint8Array):CpuLineParse{
 export type CpuLineCandidate=Readonly<{
   bytes:Uint8Array;manifest:SceneManifest;lineCount:number;readbackVerified:true;
 }>;
-/** Candidate conversion + an actual private tempfile readback.
- * This offline candidate uses the versioned CPU identity. Existing B1 Job
- * enqueue still uses the browser Builder; no actual publish/READY is wired.
- */
+/** Validate the versioned CPU payload before and after private tempfile readback. */
 export async function buildCpuLineCandidate(input:Readonly<{
   source:Uint8Array;versionId:string;sourceSha256:string;
 }>):Promise<CpuLineCandidate>{

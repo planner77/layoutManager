@@ -372,6 +372,20 @@ class VerifyLocalContract(unittest.TestCase):
         owners = [row["id"] for row in plan if worker_file in row["argv"]]
         self.assertEqual(owners, ["scene-worker-integration"])
 
+    def test_scene_worker_profiles_require_separate_http_oci_viewer_after_three_role_build(self):
+        for profile, risks in (("high-risk", ["scene"]), ("high-risk", ["worker"]),
+                               ("release", [])):
+            with self.subTest(profile=profile, risks=risks):
+                plan = VERIFY.manifest(profile, risks, ["src/tests/oci/scene-p1d-journey.sh"])
+                ids = [row["id"] for row in plan]
+                self.assertEqual(ids.count("scene-http-oci-viewer"), 1)
+                self.assertLess(ids.index("docker-roles"), ids.index("scene-http-oci-viewer"))
+                gate = plan[ids.index("scene-http-oci-viewer")]
+                self.assertTrue(gate["required"])
+                self.assertEqual(gate["argv"],
+                                 ["bash", "src/tests/oci/scene-p1d-journey.sh", "--local"])
+                self.assertEqual(gate["cwd"], ".")
+
     def test_standalone_start_parser_rejects_hostname_flag(self):
         script = ("import {standalonePort} from './scripts/standalone.mjs'; "
                   "if (standalonePort([], '3100') !== '3100') process.exit(2); "

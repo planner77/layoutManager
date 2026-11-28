@@ -1,3 +1,19 @@
+# Issue #218 종료 준비 — 2026-11-29
+
+기준은 원격 `main` `7fbff89`와 로컬 운영 0.64.1이다. 기존 #225의 제한된 단일 CPU LINE 파일럿과 #272 상태 조회 구현을 재사용한다. Worker의 지원 범위는 UTF-8 2D LINE, 레이어 `0`, mm, 기본 XY 평면이다. TEXT/MTEXT, 별도 레이어, 정밀 원본 선택 및 #268의 Entity 확대는 이 Worker의 지원으로 표시하지 않는다. 운영 DB, 원본, READY 포인터, 스키마에 변경을 가하지 않는 격리 시험에서 현재 계약을 확인한다.
+
+| 조건 | 최종 후보 필수 확인 |
+| --- | --- |
+| L-01~02 | 실제 서명 Editor HTTP 업로드가 원본과 Job을 기록한다. 업로드 Browser Context 종료 뒤 별도 OCI Worker가 READY를 게시한다. 원본과 저장 payload의 SHA 및 실제 LINE 좌표를 확인한다. |
+| L-03~04 | 멱등·중단/재기동 검증, Origin/CSRF 거절, Site 권한 회수, 원본 SHA 불일치 및 미지원 Entity에서 기존 READY가 보존되는지 검사한다. |
+| L-05 | 실제 서명 목록의 QUEUED/READY/실패 상태와 기존 상태·재시도·검색 회귀를 확인한다. CPU 미지원 DXF의 안내 문구는 원본 등록 실패와 구분한다. |
+| L-06 | 새 인증 Chromium에서 저장 Scene을 복원하고 레이어 `0` 표시와 정밀 원본 선택 제한을 확인한다. 새로고침에도 원본 GET이 발생하지 않아야 한다. |
+| L-07~08 | #281 release의 고정된 세 OCI 역할에 실제 HTTP→Worker→Viewer 시험을 추가한다. #283의 암호화 복구본과 격리 업그레이드, #282의 정확 세 digest 승인·GHCR readback, 별도 운영 전환과 사후 상태를 기록한다. PR와 Actions는 0회다. |
+
+실제 운영 0.64.1에서 미지원 도면 안내를 더 정확히 표시하는 호환 패치를 0.64.2로 준비한다. P1-D 시험은 로컬 검증 실행별 이미지·볼륨으로 제한한다. 원격 출고/운영 전환 판정은 실제 시험, 복구 및 승인 기록에 연결한다.
+
+---
+
 ## 2026-11-08 — CI #705 수리 최종 Manager 판정
 
 **ACCEPT_WITH_LIMITS — root commit/push 및 새 PR CI 시작 인계 수용.** Manager는 Developer의 runtime target·app-role guard와 선행 RED/회귀, 독립 QA의 **14건 중13 PASS/1 Python-version SKIP** 및 PASS_WITH_LIMITS를 검토했다. Root 실제 same-source/same-dependency Docker 시험에서 잘못된 Worker baseline의78개 regular-file inventory와 web runtime81개의 차이로 기존 오류가 재현됐고, 차이3경로는 Worker TAR hardlink였다. runtime을 명시한 기준/후보는81개 경로/모든 SHA·중복0·native SQLite smoke를 통과했다. SHA/native/중복/size gate 완화와 캐시 정책 변경은 없다. 상세 수치와 실행 주체는 [TestReport U-218-CI705](TestReport.md), 실패 이력은 [FailureLedger](FailureLedger.md)가 정본이다.

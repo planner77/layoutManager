@@ -8,6 +8,8 @@ Three DXF에서 **보기 → 배경색 설정**을 열어 색상 선택기, 팔�
 
 Scene 저장 후보는 변환 결과의 자원 검사를 통과해야 합니다. `SCENE_ASSET_TOO_LARGE`가 표시되면 해당 Version의 원본은 dxf-viewer에서 볼 수 있으며, 이 생성 시도로는 저장용 Scene이 만들어지지 않습니다. 원본 DXF 용량과 저장용 Scene 용량은 각각 검사합니다. 0.64.1의 저장용 Scene 한도는 52MiB와 변환 값 800만 개입니다. [운영 도면 확인 결과](out/IssueEvidence/206.md#2026-11-28--운영-dxf의-scene-생성-한도-재현)
 
+승인된 DXF를 등록하면 단일 CPU Worker가 지원 범위의 도면을 백그라운드에서 저장합니다. 목록에서 생성 상태를 확인할 수 있습니다. 자동 생성은 UTF-8 2D LINE, 레이어 `0`, mm, XY 평면을 지원합니다. 이 범위 밖의 도면도 원본 등록과 열기를 사용할 수 있습니다. [#218 수용 기준과 지원 범위](out/Issue218.md#issue-218-종료-준비--2026-11-29)
+
 ## 개발 시작
 
 Node 22.14 이상 23 미만, Python 3.12, 필요한 경우 격리 Docker와 Playwright Chromium을 사용합니다. 앱은 `src/`에 있습니다. 먼저 [개발 규칙](AGENTS.md)과 [환경 및 실행 안내](out/Operation.md)를 읽으세요. 개발용 DB/CAD 저장 경로는 운영 자원과 분리합니다.
