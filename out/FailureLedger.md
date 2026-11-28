@@ -4042,3 +4042,9 @@ Root의39f8c39 archive build는 보안 finding 후13:18:54UTC 의도적으로 �
 - Issue #284 · [evidence](IssueEvidence/284.md#codex-01720-실제-depthusage-호환-재현) · run `managed-compatible-depth` · `duplicate rollout metadata` · FAIL · module `workflow_usage` · cause Codex 0.172.0 v2 child rollout includes inherited parent events · regression AC06 child/fork ancestry, token and completion isolation · exact revalidation pending.
 
 - Issue #284 · [evidence](IssueEvidence/284.md#ac06-01720-호환-보완-및-독립-검증) · run `managed-compatible-depth` · `duplicate rollout metadata` · retest PASS · module `workflow_usage` · inherited prefix isolated and owned turns bound to measured immediate parent · malformed ancestry/order blocked and incomplete snapshots UNKNOWN · independently verified 51 Python tests and 99,528 observed tokens.
+
+- Issue #284 · [evidence](IssueEvidence/284.md) · run `issue-284-20261128T002603-8d8b723b05d4` · `planning-or-evidence` · `NOT RUN` · code `None` · module `planning-or-evidence` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #284 · [evidence](IssueEvidence/284.md) · run `issue-284-20261128T002603-8d8b723b05d4` · `SOURCE_DRIFT` · FAIL · cause source fingerprint changed during verification · fix pending · retest required.
+
+- Issue #284 · - 2026-11-28T00:26:21+00:00 interpretation of `issue-284-20261128T002603-8d8b723b05d4`: cause Documentation command supplied symbolic HEAD; the CLI rejected the required full base SHA before reading source. The generic SOURCE_DRIFT marker means source identity was unavailable.; fix Resolve git rev-parse HEAD and supply the full commit SHA.; regression Documentation policy review, Markdown links, and exact source identity.; retest issue-284-20261128T002608-bbeb9f67c767.
