@@ -370,7 +370,9 @@ describe('#209 Greenfield release upgrade',()=>{
     const f=fixture(),manifestBefore=readFileSync(f.manifest);
     const plan=planGreenfieldUpgrade(f.env);
     expect(plan.decision).toBe('UPGRADE_MIGRATION_REQUIRED');
-    expect(plan.chain.slice(-6).map(edge=>edge.kind)).toEqual(['MIGRATION','COMPATIBLE','COMPATIBLE','MIGRATION','COMPATIBLE','COMPATIBLE']);
+    const cpuMigration=plan.chain.findIndex(edge=>edge.to==='0.61.0');
+    expect(plan.chain.slice(cpuMigration).map(edge=>edge.kind))
+      .toEqual(['MIGRATION','COMPATIBLE','COMPATIBLE','MIGRATION','COMPATIBLE','COMPATIBLE','COMPATIBLE']);
     await expect(applyGreenfieldUpgrade(maintenance(f.env))).rejects
       .toThrow('G7_UPGRADE_APPROVAL_REQUIRED');
     const broken:UpgradeRegistry={
