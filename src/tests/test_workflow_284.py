@@ -1,5 +1,7 @@
 """#284 contracts for the project guide, context, routing and usage collector."""
+from contextlib import redirect_stderr, redirect_stdout
 import copy
+from io import StringIO
 import json
 from pathlib import Path
 import re
@@ -54,7 +56,8 @@ class WorkflowDocs(unittest.TestCase):
 
     def test_project_config_and_custom_roles(self):
         config = tomllib.loads((ROOT / ".codex/config.toml").read_text())
-        self.assertEqual(config, {"agents": {"max_concurrent_threads_per_session": 2}})
+        self.assertEqual(config, {"model": "gpt-6.2-sol", "model_reasoning_effort": "medium",
+                                  "agents": {"enabled": False, "max_concurrent_threads_per_session": 2}})
         expected = {"reviewer": ("gpt-6.2-sol", "medium"), "architect": ("gpt-6.2-astra", "high"),
                     "explorer": ("gpt-6-luna", "high"), "developer": ("gpt-6.2-sol", "medium"),
                     "visual-qa": ("gpt-6.1-terra", "medium")}
@@ -67,6 +70,43 @@ class WorkflowDocs(unittest.TestCase):
 
 
 class ContextAndRouting(unittest.TestCase):
+    def test_cli_defaults_to_approved_auto_and_supports_per_run_rollback(self):
+        def invoke(paths, *options):
+            argv = ["workflow_route.py", "--base", "a" * 40, "--risk", "R0", *options]
+            with (mock.patch.object(sys, "argv", argv),
+                  mock.patch.object(routing.verify, "source_state", return_value={"paths": paths}),
+                  redirect_stdout(StringIO()) as output):
+                status = routing.main()
+            return status, json.loads(output.getvalue())
+
+        for path, risk in (("out/Guide.md", "R0"), ("src/domain/query.ts", "R1")):
+            with self.subTest(path=path):
+                status, default = invoke([path])
+                self.assertEqual((status, default["mode"], default["risk"]), (0, "auto", risk))
+                self.assertFalse(default["useLegacySequence"])
+                self.assertEqual(default["rolePlan"], [])
+                self.assertEqual(invoke([path], "--pilot-owner-approved"), (status, default))
+                status, legacy = invoke([path], "--legacy-sequence")
+                self.assertEqual(status, 0)
+                self.assertTrue(legacy["useLegacySequence"])
+                self.assertEqual(legacy["rolePlan"], ["reviewer"])
+
+        for path, risk in (("src/server/auth.ts", "R2"), ("src/AGENTS.override.md", "R3")):
+            with self.subTest(path=path):
+                status, automatic = invoke([path])
+                self.assertEqual((status, automatic["risk"]), (0, risk))
+                self.assertFalse(automatic["useLegacySequence"])
+                self.assertTrue(automatic["reviewRequired"])
+                self.assertEqual(automatic["rolePlan"], ["reviewer"])
+                self.assertEqual(automatic["executionBoundary"], "separate-hard-off-cli")
+                status, blocked = invoke([path], "--review-unavailable")
+                self.assertEqual((status, blocked["status"]), (1, "BLOCKED"))
+
+        with redirect_stderr(StringIO()) as error, self.assertRaises(SystemExit) as rejected:
+            invoke(["out/Guide.md"], "--legacy-sequence", "--pilot-owner-approved")
+        self.assertEqual(rejected.exception.code, 2)
+        self.assertIn("not allowed with argument", error.getvalue())
+
     def test_context_cannot_inherit_unassigned_cases_or_stale_evidence(self):
         plan = {
             "issue": 284, "issue_url": "https://github.com/planner77/layoutManager/issues/284",

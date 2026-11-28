@@ -30,7 +30,6 @@ def route(*, paths, declared, mode, approved_pilot, independent_available, alrea
           reason=None, role=None, distinct_work=False, shared_state=False, failures=0, approved_extra=False):
     risk = max((risk_of(paths), declared), key=RISKS.__getitem__)
     required = risk in {"R2", "R3"} or not approved_pilot
-    # Existing process stays in force before Owner approval, including independent QA.
     limit = 3 if approved_extra else 2
     if not 0 <= already_open <= already_created or failures < 0:
         raise ValueError("invalid routing counters")
@@ -63,7 +62,12 @@ def main():
     parser.add_argument("--base", required=True)
     parser.add_argument("--risk", required=True, choices=RISKS)
     parser.add_argument("--mode", choices=("auto", "single", "multi"), default="auto")
-    parser.add_argument("--pilot-owner-approved", action="store_true", help="after independently recorded Owner approval")
+    policy = parser.add_mutually_exclusive_group()
+    policy.add_argument("--legacy-sequence", dest="approved_pilot", action="store_false",
+                        help="restore the prior role sequence for this run")
+    policy.add_argument("--pilot-owner-approved", dest="approved_pilot", action="store_true",
+                        help="compatibility option for explicit approved routing plans")
+    parser.set_defaults(approved_pilot=True)
     parser.add_argument("--review-unavailable", action="store_true")
     parser.add_argument("--open", type=int, default=0)
     parser.add_argument("--created", type=int, default=0)
@@ -77,7 +81,7 @@ def main():
     try:
         state = verify.source_state(args.base)
         result = route(paths=state["paths"], declared=args.risk, mode=args.mode,
-                       approved_pilot=args.pilot_owner_approved, independent_available=not args.review_unavailable,
+                       approved_pilot=args.approved_pilot, independent_available=not args.review_unavailable,
                        already_open=args.open, already_created=args.created, failures=args.failures,
                        reason=args.reason, role=args.role, distinct_work=args.distinct_work,
                        shared_state=args.shared_state, approved_extra=args.owner_approved_extra)

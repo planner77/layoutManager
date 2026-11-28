@@ -6,7 +6,7 @@ DXF/DWG 도면 등록·검색·버전과 Viewer를 관리한다. 앱·설정·�
 
 1. [README](README.md)에서 현재 소스와 운영 경계를 확인한다. 기존 변경을 보존하고 status·브랜치·지정 remote·로그·버전을 비밀 없이 확인한다. 기준 SHA와 변경 영향 범위를 고정한다. 필요한 이력은 `rg`·한정 범위로 읽는다.
 2. GitHub Issue, 적용 ADR, 요구·AC·TC, 영향 경로, 이전 실패/회귀를 확인한다. [Issue281](out/Issue281.md)과 [실패 원장](out/FailureLedger.md), 해당 `out/IssueEvidence/<번호>.md`를 검색한다. 범위·설계·필수 회귀와 검증 프로파일을 먼저 기록한다. 충돌·위험 불명확 시 상위 위험과 강한 게이트를 적용하고 중요한 구조/업무 경계·데이터 손실·별도 승인 사항은 Owner 결정을 확인한다.
-3. 현행은 **Manager 설계 → Developer 구현 → 독립 QA → Manager 인수**다. root가 범위·최종 통합·commit/push를 책임진다. 역할 분리나 지정 모델이 제한되면 실제 대행 주체·모델·사유 및 증거를 기록한다. 필수 독립 QA는 같은 에이전트의 자체 검토로 충족할 수 없다. [#284 후보](out/Issue284.md)의 R0/R1 역할 통합·조건부 기본은 실제 Owner 승인과 비교 판정 후 활성화한다.
+3. [#284 라우팅](out/CodexWorkflow.md)으로 실제 영향의 위험을 확인한다. **R0/R1**은 root 통합, **R2/R3**는 root와 독립 QA가 기본이다. 필수 독립 QA가 불가하면 인수를 차단한다. 새 root와 추가 역할은 각각 내장 위임을 끈 CLI에서 시작한다. 다른 클라이언트는 실제 비활성 상태를 확인한다. 이전 역할 순서는 `--legacy-sequence`로 선택한다. root가 범위·최종 통합·commit/push를 책임지고, 대행 시 실제 주체·모델·effort·사유를 기록한다.
 4. 영향 있는 로컬 필수 manifest를 [verify:local](out/Issue281.md)로 실행한다. 문서는 docs와 정책 검토, 코드는 standard 이상과 typecheck·lint·관련 자동시험·build·필요 E2E와 smoke, DB·인증·권한·Scene/Worker·스토리지·복구·출고는 high-risk/release와 격리·음성·업그레이드/복원 시험을 적용한다. 개발 중 집중 검사는 진단용이다. 필수 FAIL/NOT RUN 또는 오래되거나 다른 SHA/fingerprint/환경의 결과는 인수를 차단한다. 비치명 Known Issue는 영향·복구·후속 Issue를 기록한 명시 Owner 예외 범위에서 판정한다.
 5. 정확한 source·환경·명령·AC/TC·PASS/FAIL/SKIP/NOT RUN·log locator를 기존 IssueEvidence/JSON에 append한다. 원인·보완·회귀·재시험을 기존 실패 ID에 연결한다. 원본을 수정하거나 미실행을 PASS로 기록하지 않는다. 자동 증거와 사람/에이전트 판정, 공식 지원과 직접 실증을 구분한다.
 6. 관련 설계 정본/README, 필요한 ChangeLog와 테스트 추적을 갱신한다. status·diff·staged diff와 비밀·런타임·산출물 제외를 검토하고 검증된 범위를 Conventional Commit으로 기록한다. 작성자 설정은 기존 설정을 사용한다. 앱 기능 추가는 MINOR, 호환 수정은 PATCH, 근본 변경은 Owner와 협의한다.
