@@ -4054,3 +4054,11 @@ Root의39f8c39 archive build는 보안 finding 후13:18:54UTC 의도적으로 �
 - Issue #284 · #215 R2 · [실행 증거](IssueEvidence/284.md#215-대표-r2-동일-조건-재검증) · `docker-roles` FAIL · 제한 umask로 복제한 파일을 Docker migrator 사용자가 읽지 못했다. 비공개 상위 디렉터리 내부에서 정상 checkout 권한으로 복제했다. 세 Docker 역할과 Scene Worker OCI 포함 양쪽 16/16 PASS. 같은 준비 상태의 보완 후보에서 중단된 실행과 원본 영수증은 별도 보존했다.
 
 - Issue #284 · #215 R2 · [실행 증거](IssueEvidence/284.md#215-대표-r2-동일-조건-재검증) · 보충 브라우저 설정 FAIL · 생성 Prisma Client를 복사하고 실제 권한 변경 경로를 기다리도록 공통 시험을 수정했다. 계정 이동 확인은 실제 서명 서버에서 실행했다. 최초 로그와 판정을 보존하고 최종 공통 보충 시험 양쪽 14/14 PASS.
+
+## 2026-11-28 — #201 재개 I201-SEARCH-COLLAPSED / I201-STALE-FORM
+
+- 기준 `bba5f422adfc426fef94312d4a5b8e67c384c82d` archive App의 Chromium에서 독립 QA가 지적한 두 경로를 root가 재현했다. 전체 접기 후 일치 Zone 행 부재 FAIL은 `red-search.log` SHA256 `d741bb9d789645e936bd35287dccf52d7b11c188b1c5ef8527111a1150677928`. 두 서명 세션의 같은 폴더 편집과 실제 Tree GET 후 기존 폼이 revision 1 대신 2를 제출한 FAIL은 `red-cas.log` SHA256 `e7669d295dddb5722d237b9014763c039f7ab3d4c6ffd57607669bb5667a6069`. 수정 및 회귀 범위는 [ADR-T201-28](Issue201.md#adr-t201-28--검색-결과-공개와-편집-시점의-revision-2026-11-28).
+- 분리된 SQLite 음성 fixture 첫 실행은 11 PASS/1 FAIL. tombstone seed에 `deleted_by_id`가 없어 합법 상태를 요구하는 CHECK에 걸렸다. seed에 편집자 ID를 추가했다. 제품 DDL과 음성 기대를 유지한다. 첫 `tree-db.log` SHA256 `5a754ab7c161b1ebdb3e741091aafa93c9358883319e22a9fe51702e6853c736`.
+- 0.62.0 복구점 초기 준비에서 0.62.0 게시 이전 build locator를 사용해 source assertion으로 중단했다. 실제 게시 SHA와 세 digest에 결합된 build record로 변경한 뒤 봉인했다. 초기 로그 SHA256 `5f94735ede1a3770c1b6f982928652b2fc354d715f55179cf3269e11c39ef7f1`.
+- 최초 release 호출 `issue-201-20261128T032420-01733f32e1d9`는 #282 preflight가 `--issue 282` 영수증을 요구함을 확인해 root가 중단했다. 미도달 gate는 NOT RUN이다. 이후 동일 영향 범위를 `--issue 282`로 새 실행했다.
+- 과거 Candidate 두 HALT는 별도 이력으로 유지한다. 첫 journal 3행은 upload init 직후 HALT이며 이용한 토큰의 쓰기 scope 부족은 관측했지만 원 HTTP와 예외는 미확인이다. 두 번째 journal 248행은 세 ROLE_CONFIRMED 뒤 원격 graph readback에서 일반 HALT, VERIFIED나 Candidate receipt는 없다. exact HTTP 원인은 미확인이다. 현재 GET-only 결과와 새 회귀는 [#201 증거](IssueEvidence/201.md#2026-11-28--r3-재개-기준과-0630-출고-이력-대조)에 연결한다.

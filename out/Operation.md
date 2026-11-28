@@ -16,6 +16,8 @@ Windows port3000은 관측된 IPv4/IPv6 excluded range 2979–3078에 있고 loo
 
 신규 모듈의 영향 시험은 `verify:local --unit tests/integration/unified-tree.test.ts` 등 현재 repository에 존재하는 bounded test 경로를 명시한다. `--unit`/`--e2e` 선택은 start/end의 `selected_tests`에 동일하게 기록되고 출고 readback이 같은 선택과 추론된 필수 gate로 manifest를 재생성한다. 선택/argv/로그/source가 다르면 차단하며 base 범위를 줄여 회피하지 않는다. Greenfield 별도 Browser 시험과 전체 Unit 등 manifest 밖 시험은 정확 소스와 별도 결과를 남긴다. 최종 명령·PASS/FAIL·한계는 [IssueEvidence/201](IssueEvidence/201.md) 및 TestReport를 따른다.
 
+0.63.0에서 이전 source의 Candidate 태그만 조회되면 해당 journal의 VERIFIED와 영수증을 확인한다. HALT의 태그를 재개하거나 덮어쓰지 않는다. 이후 source의 preflight는 본인의 exact Main과 별도 Candidate refs를 읽기 확인하고, 봉인한 이전 버전 복구점과 현재 세 역할 digest를 결합한다. 이슈의 signed Greenfield와 전체 Vitest는 release manifest의 선택 시험과 함께 별도로 기록한다. [#201 결과](IssueEvidence/201.md)
+
 ## 현재 출고 상태 — 0.61.1 COMPLETE (2026-11-11)
 
 이미지 source `a53921a180d77861b232fb98aa6989b678aca8ac`의 App/Migrator/CPU Worker를 실제 Owner GO에 따라 candidate→final로 게시하고 raw OCI graph/readback·digest pull/격리 실행·기존0.61.0 three-role/latest 불변을 확인했다. [정확 refs·receipt·Owner/시험 증거](IssueEvidence/282.md)를 사용한다. final refs는 `ghcr.io/planner77/layoutmanager:0.61.1`, `:0.61.1-migrate`, `:0.61.1-cpu-worker`다.

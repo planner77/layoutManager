@@ -195,6 +195,25 @@ test('TC-T201-02/04: DB independently rejects cross scope/cycle/identity changes
  }finally{raw.close();}
  expect((await PATCH(request(f,'PATCH',moveBody(f,v2)),args(f.versionId))).status).toBe(409);
  expect((await PATCH(request(f,'PATCH',moveBody(f,a,f.outlineIds[0],'OUTLINE'),'editor',f.version2),args(f.version2))).status).toBe(404);
+
+ const missingParent={...a,id:randomUUID()};
+ expect((await POST(request(f,'POST',folderBody('Missing parent',missingParent)),args(f.versionId))).status).toBe(409);
+ expect((await PATCH(request(f,'PATCH',moveBody(f,a,f.outlineIds[0],'WRONG')),args(f.versionId))).status).toBe(400);
+ const foreignZoneId=randomUUID(),fixtureDb=f.open();
+ try{
+  fixtureDb.exec('PRAGMA foreign_keys=ON');
+  fixtureDb.prepare(`INSERT INTO "CadZone"(id,location_id,site_id,name,name_key,description,code,tags_json,sort_order,references_json,created_by_id,updated_by_id,created_at,updated_at)
+   SELECT ?,location_id,'site-b','Foreign Zone','foreign zone','','FOREIGN','[]',0,'[]',?,?,?,? FROM "CadFileVersion" WHERE id=?`)
+   .run(foreignZoneId,f.ids.admin,f.ids.admin,'2026-11-13','2026-11-13',f.foreignVersion);
+  fixtureDb.prepare('UPDATE "CadOutline" SET deleted_at=?, deleted_by_id=? WHERE id=?').run('2026-11-13',f.ids.editor,f.outlineIds[2]);
+ }finally{fixtureDb.close();}
+ for(const [kind,id] of [['ZONE',foreignZoneId],['OUTLINE',f.outlineIds[2]]]){
+  const rejected=await PATCH(request(f,'PATCH',moveBody(f,a,id,kind)),args(f.versionId));
+  expect(rejected.status).toBe(404);
+  expect((await rejected.json()).error.code).toBe('TREE_OBJECT_NOT_FOUND');
+ }
+ expect(await db!.treeMembership.count()).toBe(0);
+ expect(await db!.treeAudit.count({where:{action:'MOVE'}})).toBe(0);
 });
 
 test('TC-T201-04: OFF and unknown schema return no protected tree content',async()=>{

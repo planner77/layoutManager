@@ -264,3 +264,12 @@ Manager/Developer가 [Next16.4.6 공식 tagged send-response](https://raw.github
 기존 요구·다운로드 소비자에서 wire Content-Length 필수 계약을 찾지 못했으므로 새 fixture의 존재 강제를 과도한 가정으로 판정한다. 제품·외부 라이브러리·compression 설정은 변경하지 않고 시험을 유효한 HTTP1.1 framing 검사로 보완한다: Content-Length와 Transfer-Encoding 동시 존재 거부; 길이가 있으면 숫자이며 unencoded 실제 byte 길이와 일치; 길이가 없으면 chunked 전송 확인. 기존 정확 body SHA·Content-Type/Disposition·nosniff·private,no-store는 유지한다. 실제 FAIL/미실행은 보존하고 test-only 수정 뒤 typecheck/lint 및 새 focused5/10, 독립 기본19+새2/signed17을 실행한다. 직전 full1151/build는 같은 제품 bytes의 실행으로만 귀속하며 test-only 변경을 새 전체 실행으로 기록하지 않는다.
 
 기록 순서: Developer는 위 raw 관측을 보고하며 제안된 test-only 조건을 먼저 반영했고 Manager의 기록 대기 메시지 직전에 수정이 끝났다. 이후 실행·수정은 중지했다. Manager가 근거와 판단을 기록·검토한 뒤 재시험을 지시하며, 이 보완 단락이 해당 한 줄 수정 전에 작성됐다고 소급 주장하지 않는다. ADR27/TC25 원 요구·시험 기준은 의존성 구현 전에 기록돼 있었다.
+
+## ADR-T201-28 — 검색 결과 공개와 편집 시점의 revision (2026-11-28)
+
+원격 main `bba5f422adfc426fef94312d4a5b8e67c384c82d`, 앱 0.63.0의 R3 재개 판정이다. #284에 따라 root와 읽기 전용 독립 Reviewer 한 세션을 사용한다. 기존 ADR과 구현을 유지하며 TREE-02와 TREE-03의 독립 검토에서 확인된 두 경로만 수정한다.
+
+- 폴더·분류 편집과 삭제는 사용자가 폼이나 삭제 확인을 연 시점의 대상 ID와 revision을 제출한다. 대상 폴더 revision은 폼을 열 때 또는 사용자가 드롭다운에서 해당 폴더를 명시적으로 선택할 때 고정한다. 같은 actor·Version 내부의 트리 재조회는 폼의 revision을 올리지 않는다. 변경된 대상을 다시 편집하려면 폼을 다시 열거나 대상 폴더를 명시적으로 다시 선택한다. 기존 서버 CAS 409와 오류 표시를 사용한다.
+- 새 검색어는 필터 결과의 조상 경로를 펼쳐 일치 행을 즉시 보인다. 검색 중 가지를 접거나 펼칠 수 있으며 검색을 끝내면 일반 탐색의 펼침 상태로 돌아간다. Tree keyboard 순서와 실제 렌더는 같은 가지 상태를 쓴다.
+- TC-T201-28은 전체 접기 상태의 손자 Zone 코드 검색과 조상·일치 행 표시, 검색 해제 후 펼침 복원을 확인한다. 서명 세션 두 개가 같은 폴더를 편집하고 첫 폼의 revision을 유지한 채 목록을 갱신한다. 이전 revision을 제출해 409를 받고 최신 DB 이름과 정렬이 유지되어야 한다. 분류·부모·삭제 intent에 동일한 규칙을 적용한다.
+- #206의 과거 READY Scene 대비 문제는 과거에 흰색으로 직렬화한 material의 원색 출처 문제다. #201의 분류/오버레이와 Scene 보존 조건은 READY 내용의 색을 복구하거나 다시 빌드할 권한을 추가하지 않는다. #206 AC-BG-05와 Owner가 보류한 실제 과거 운영 표본은 별도 이슈에 남긴다. [합성 대조 결과와 보류](IssueEvidence/284.md#206-과거-ready-scene과-원본-dxf-대조-재생)

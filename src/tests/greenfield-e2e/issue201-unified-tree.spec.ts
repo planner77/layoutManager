@@ -120,6 +120,11 @@ test('TC-T201-G7-01–06 real signed folders, mapped objects, restoration, lifec
   await classify(page,panel,f.treeUrl,'zone',f.zoneIds[0],folder.id);
   await expect(node(panel,'folder',folder.id).locator(`[data-tree-node="zone:${f.zoneIds[2]}"]`)).toBeVisible();
   await expect(node(panel,'folder',child.id).locator(`[data-tree-node="outline:${f.outlineIds[0]}"]`)).toBeVisible();
+  await expect(row(panel,'outline',f.outlineIds[0])).toContainText('외곽선 · '+prefix+' Safety');
+  await expect(row(panel,'zone',f.zoneIds[0])).toContainText('구역 · '+prefix+' Area');
+  expect(await node(panel,'folder',folder.id).locator(':scope > [role="group"] > [role="treeitem"]').evaluateAll(rows=>rows.map(row=>row.getAttribute('data-tree-node')))).toEqual([
+   'folder:'+child.id,'zone:'+f.zoneIds[0],
+  ]);
   await row(panel,'zone',f.zoneIds[1]).click();await expect(panel.getByRole('button',{name:'분류 이동',exact:true})).toHaveCount(0);
   await panel.getByTestId('version-tree-search').fill('T201-CODE-2');
   for(const id of f.zoneIds)await expect(node(panel,'zone',id)).toBeVisible();await expect(node(panel,'folder',folder.id)).toBeVisible();
@@ -148,7 +153,9 @@ test('TC-T201-G7-01–06 real signed folders, mapped objects, restoration, lifec
   await expect(page.locator('[data-testid="persisted-outline-path"][data-selected="true"]')).toHaveCount(1);
   await expect(zonePath).toHaveAttribute('d',beforeOutline!);
   await node(panel,'outline',f.outlineIds[0]).focus();await page.keyboard.press('Enter');await expect.poll(()=>zonePath.getAttribute('d')).not.toBe(beforeOutline);
-  await node(panel,'zone',f.zoneIds[2]).focus();await page.keyboard.press('Enter');
+  const afterOutlineFocus=await zonePath.getAttribute('d');
+  await row(panel,'zone',f.zoneIds[2]).dblclick();
+  await expect.poll(()=>zonePath.getAttribute('d')).not.toBe(afterOutlineFocus);
   const layers=await page.getByTestId('viewer-layer-dock').locator('input[type="checkbox"]').evaluateAll(nodes=>nodes.map(n=>({label:(n as HTMLInputElement).getAttribute('aria-label'),checked:(n as HTMLInputElement).checked})));
   await node(panel,'folder',folder.id).getByRole('button',{name:prefix+' Logistics 숨기기',exact:true}).click();
   await expect(zonePath).toHaveCount(0);await expect(page.locator(`[data-testid="persisted-outline-path"][data-outline-id="${f.outlineIds[0]}"]`)).toHaveCount(0);
@@ -199,10 +206,38 @@ test('TC-T201-G7-01–06 real signed folders, mapped objects, restoration, lifec
   await page.getByTestId('cad-text-search').getByRole('button',{name:'닫기',exact:true}).click();await expect(page.locator('[role="dialog"][data-drawer]')).toHaveCount(0);
   await page.setViewportSize({width:1440,height:1000});await work(page);
   await page.getByRole('button',{name:'보기',exact:true}).click();await page.getByRole('menuitem',{name:'브라우저 전체 화면',exact:true}).click();await expect.poll(()=>page.evaluate(()=>!!document.fullscreenElement)).toBe(true);await expect(panel).toBeVisible();await page.evaluate(()=>document.exitFullscreen());
-  // Same Location metadata remains, while Version2 has no classification or mapping.
-  const version2=await f.upload(prefix+'-v2.dxf');await page.goto(`/cad/versions/${version2}/viewer?renderer=three-dxf-viewer`);await work(page);
-  await expect(node(panel,'folder',folder.id)).toHaveCount(0);await expect(node(panel,'zone',f.zoneIds[2])).toContainText('미연결');
-  await node(panel,'zone',f.zoneIds[2]).focus();await page.keyboard.press('Enter');await expect(page.getByTestId('cad-zone-path')).toHaveCount(0);
+  // A real V1 PATCH can complete on the server before its response reaches the Viewer.
+  const version2=await f.upload(prefix+'-v2.dxf');
+  let releasePatch!:()=>void,patchHeld=false,patchSettled=false;
+  const patchGate=new Promise<void>(resolve=>{releasePatch=resolve;});
+  await page.route(`**${f.treeUrl}`,async route=>{
+   if(route.request().method()!=='PATCH'){await route.continue();return;}
+   const response=await closeRouteFetch(route);
+   expect(response.status()).toBe(200);
+   patchHeld=true;
+   await patchGate;
+   try{await route.fulfill({response});}catch{/* V1 navigation may already have cancelled the response. */}
+   finally{patchSettled=true;}
+  });
+  try{
+   await row(panel,'folder',folder.id).click();
+   await panel.getByRole('button',{name:'폴더 편집',exact:true}).click();
+   await panel.getByLabel('폴더 이름',{exact:true}).fill(prefix+' Before switching');
+   await panel.getByRole('button',{name:'저장',exact:true}).click();
+   await expect.poll(()=>patchHeld).toBe(true);
+   await page.goto(`/cad/versions/${version2}/viewer?renderer=three-dxf-viewer`);
+   await expect(page.getByTestId('cad-viewer-shell').getByRole('status').filter({hasText:'도면 표시 완료'})).toBeVisible();
+   await work(page);
+   await expect(node(panel,'zone',f.zoneIds[2])).toContainText('미연결');
+   releasePatch();await expect.poll(()=>patchSettled).toBe(true);
+   await expect(node(panel,'folder',folder.id)).toHaveCount(0);
+   await expect(panel.getByLabel('폴더 이름',{exact:true})).toHaveCount(0);
+   const v2Canvas=page.getByTestId('cad-canvas').locator('canvas');
+   const beforeUnmappedFocus=await v2Canvas.screenshot();
+   await node(panel,'zone',f.zoneIds[2]).focus();await page.keyboard.press('Enter');
+   await expect(page.getByTestId('cad-zone-path')).toHaveCount(0);
+   expect(await v2Canvas.screenshot()).toEqual(beforeUnmappedFocus);
+  }finally{releasePatch();await page.unrouteAll({behavior:'wait'});}
   await page.goto(viewer);await expect(page.getByTestId('scene-status')).toContainText('저장된 Scene Asset 복원');await work(page);
   let failNext=true;
   await page.route(`**${f.treeUrl}`,async route=>{if(failNext&&route.request().method()==='GET'){failNext=false;await route.fulfill({status:503,json:{error:{message:'temporary tree test outage'}}});}else await route.continue();});
@@ -258,6 +293,10 @@ test('TC-T201-G7-REVOKE actual Site Grant removal clears every protected overlay
    const denied=page.waitForResponse(r=>new URL(r.url()).pathname===f.treeUrl&&r.request().method()==='POST');
    await panel.getByRole('button',{name:'저장',exact:true}).click();expect((await denied).status()).toBe(403);
    await expect(panel.locator('[data-tree-node^="outline:"], [data-tree-node^="zone:"]')).toHaveCount(0);
+   await panel.getByTestId('version-tree-search').fill('T201-CODE-2');
+   await expect(panel.getByRole('status')).not.toContainText(/\d+개/);
+   await expect(panel.getByText('조건에 맞는 객체가 없습니다.')).toBeVisible();
+   await panel.getByTestId('version-tree-search').clear();
    await expect(page.getByTestId('persisted-outline-path')).toHaveCount(0);
    await expect(page.getByTestId('cad-zone-path')).toHaveCount(0);
    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
@@ -346,5 +385,92 @@ test('TC-T201-G7-ACTOR real same-role cookie switch cannot apply the previous ac
    expect(final.folders.find(row=>row.id===fresh.id)).toMatchObject({created_by_id:adminB});
    expect(final.audits.find(row=>row.target_id===fresh.id)).toMatchObject({actor_user_id:adminB,action:'CREATE'});
   }finally{release();await page.unrouteAll({behavior:'wait'});}
+ });
+});
+
+test('TC-T201-28 refresh cannot rebase an open Tree edit or delete confirmation',async({page,browser,baseURL})=>{
+ test.setTimeout(150_000);page.setDefaultTimeout(10_000);
+ const origin=baseURL!,prefix='T201-CAS-'+randomUUID().slice(0,8);
+ await withOwnedSessions(origin,async owned=>{
+  owned.add(closeApi(page.request));await ensureAdmin(page);
+  const f=await createFixture(page,origin,prefix);
+  await page.reload();await expect(page.getByTestId('scene-status')).toContainText('저장된 Scene Asset 복원');
+  await work(page,'viewer-menu-zone-list');
+  const panel=page.getByTestId('version-tree-panel');
+  await panel.getByRole('button',{name:'전체',exact:true}).click();
+  const zonePanel=page.getByTestId('cad-zone-panel');
+  await zonePanel.getByRole('button',{name:'카테고리 관리 열기',exact:true}).click();
+  const edits=panel.getByRole('region',{name:'트리 분류 편집'});
+
+  const other=await browser.newContext({baseURL});
+  owned.add(closeApi(other.request),()=>other.close());
+  const api=closeApi(other.request);
+  expect((await api.post('/api/g7-runtime/auth/login',{headers:{origin},data:{login:'admin',password:'synthetic-changed-password'}})).status()).toBe(200);
+  const rename=async(folder:Folder,name:string,sortOrder:number)=>{
+   const response=await api.patch(f.treeUrl,{headers:await headers(api,origin),data:{
+    target:'folder',folderId:folder.id,expectedRevision:folder.revision,
+    name,sortOrder,parentFolderId:null,expectedParentRevision:null,
+   }});
+   expect(response.status(),await response.text()).toBe(200);
+   return (await response.json()).folder as Folder;
+  };
+  const refreshThroughCategory=async(label:string)=>{
+   const refresh=page.waitForResponse(r=>new URL(r.url()).pathname===f.treeUrl&&r.request().method()==='GET');
+   await zonePanel.getByLabel('새 카테고리 이름',{exact:true}).fill(prefix+' '+label);
+   await zonePanel.getByRole('button',{name:'추가',exact:true}).click();
+   expect((await refresh).status()).toBe(200);
+  };
+  const rejected=async(method:'PATCH'|'DELETE',button:string,field:string,revision:number)=>{
+   const completion=page.waitForResponse(r=>new URL(r.url()).pathname===f.treeUrl&&r.request().method()===method);
+   await edits.getByRole('button',{name:button,exact:true}).click();
+   const response=await completion;
+   expect(response.request().postDataJSON()[field]).toBe(revision);
+   expect(response.status()).toBe(409);
+   expect((await response.json()).error.code).toBe('TREE_REVISION_CONFLICT');
+  };
+
+  const folder=await createFolder(page,panel,f.treeUrl,prefix+' Original');
+  await row(panel,'folder',folder.id).click();
+  await edits.getByRole('button',{name:'폴더 편집',exact:true}).click();
+  await edits.getByLabel('폴더 이름',{exact:true}).fill(prefix+' Stale');
+  const updated=await rename(folder,prefix+' Newer',7);
+  await refreshThroughCategory('refresh-edit');
+  await expect(row(panel,'folder',folder.id)).toContainText(updated.name);
+  await expect(edits.getByLabel('폴더 이름',{exact:true})).toHaveValue(prefix+' Stale');
+  await rejected('PATCH','저장','expectedRevision',folder.revision);
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await edits.getByRole('button',{name:'취소',exact:true}).click();
+
+  await edits.getByRole('button',{name:'폴더 삭제',exact:true}).click();
+  const newer=await rename(updated,prefix+' Newest',8);
+  await refreshThroughCategory('refresh-delete');
+  await expect(row(panel,'folder',folder.id)).toContainText(newer.name);
+  await rejected('DELETE','삭제 확인','expectedRevision',updated.revision);
+  await edits.getByRole('button',{name:'취소',exact:true}).click();
+
+  await row(panel,'outline',f.outlineIds[0]).click();
+  await edits.getByRole('button',{name:'분류 이동',exact:true}).click();
+  await edits.getByLabel('대상 폴더',{exact:true}).selectOption(folder.id);
+  const renamed=await rename(newer,prefix+' Destination',9);
+  await refreshThroughCategory('refresh-destination');
+  await expect(row(panel,'folder',folder.id)).toContainText(renamed.name);
+  await rejected('PATCH','저장','expectedFolderRevision',newer.revision);
+  await edits.getByRole('button',{name:'취소',exact:true}).click();
+
+  await edits.getByRole('button',{name:'분류 이동',exact:true}).click();
+  await edits.getByLabel('대상 폴더',{exact:true}).selectOption(folder.id);
+  const otherMembership=await api.patch(f.treeUrl,{headers:await headers(api,origin),data:{
+   target:'membership',kind:'OUTLINE',objectId:f.outlineIds[0],folderId:folder.id,
+   expectedRevision:0,expectedFolderRevision:renamed.revision,sortOrder:5,
+  }});
+  expect(otherMembership.status(),await otherMembership.text()).toBe(200);
+  await refreshThroughCategory('refresh-membership');
+  await expect(node(panel,'folder',folder.id).locator(`[data-tree-node="outline:${f.outlineIds[0]}"]`)).toBeVisible();
+  await rejected('PATCH','저장','expectedRevision',0);
+  const persisted=await api.get(f.treeUrl);
+  expect(persisted.status()).toBe(200);
+  const tree=await persisted.json();
+  expect(tree.folders.find((item:Folder)=>item.id===folder.id)).toMatchObject({name:renamed.name,revision:renamed.revision,sortOrder:9});
+  expect(tree.memberships).toContainEqual(expect.objectContaining({objectId:f.outlineIds[0],folderId:folder.id,revision:1,sortOrder:5}));
  });
 });

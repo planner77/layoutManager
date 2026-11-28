@@ -48,10 +48,14 @@ test('#201 one unified panel, mixed hierarchy, session replacement and source li
  await expect(panel.getByText('Valve')).toBeVisible();
  await expect(page.getByTestId('viewer-zone-dock')).toHaveCount(0);
  const canvas=page.getByTestId('cad-canvas').locator('canvas'),handle=await canvas.elementHandle(),before=contentGets;
+ await panel.getByRole('button',{name:'접기',exact:true}).click();
+ await expect(panel.getByText('Valve')).toHaveCount(0);
  await panel.getByTestId('version-tree-search').fill('V-02');
  await expect(panel.getByText('Valve')).toBeVisible();await expect(panel.getByText('Tank')).toBeVisible();
  await expect(panel.getByText('Pipe Outline')).toHaveCount(0);
  await panel.getByTestId('version-tree-search').fill('');
+ await expect(panel.getByText('Valve')).toHaveCount(0);
+ await panel.getByRole('button',{name:'펼침',exact:true}).click();
  await panel.getByRole('treeitem').filter({hasText:'Tank'}).first().locator(':scope > div').first().click();
  await expect(panel.getByText('미연결 · 확대 불가').first()).toBeVisible();
  await panel.getByRole('treeitem').filter({hasText:'Process'}).first().locator(':scope > div').first().click();

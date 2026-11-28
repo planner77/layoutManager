@@ -2,6 +2,10 @@
 
 [Issue284의 AC01–AC08](Issue284.md)이 문서, 실제 CLI, 위험 라우팅, 증거·토큰·회귀 검증의 정본이다. 기존 필수 manifest와 출고·복구 계약 시험을 유지한다.
 
+## #201 TC-T201-28 검색 및 편집 세션 회귀
+
+전체 접기 뒤 코드 검색의 일치 행과 조상 표시, 검색 종료 후 접힘 복원을 확인한다. 서로 다른 실제 서명 세션에서 같은 폴더나 소속에 변경을 준 뒤 카테고리 작업으로 Tree를 갱신하고, 기존 폼/삭제 확인의 revision과 서버 409 및 DB 보존을 검사한다. V1의 실제 서명 PATCH 응답을 V2 전환 뒤에 보내고 V2의 Tree와 미연결 Zone의 화면이 유지되는지 검사한다. [ADR-T201-28](Issue201.md#adr-t201-28--검색-결과-공개와-편집-시점의-revision-2026-11-28)
+
 ## #201 TC-T201-20 계정 전환 intent 결합 (2026-11-15)
 
 [Issue201](Issue201.md) ADR23의 실제 same-role A→B cookie-only 전환에서 기존 폼 mutation0/DB folder·audit불변/oldscope·폼0과 새B 명시 작업을 검증한다. `tests/greenfield-e2e/issue201-unified-tree.spec.ts` TC-T201-G7-ACTOR와 `tests/unit/g7-runtime-client.test.ts`의 same-response actor/CSRF·missing/mismatch/OFF 음성 시험을 실행한다. release 선택에는 해당 unit 경로를 추가한다. 이전 Reader403/명시invalidated 시험만으로 이 AC를 대신하지 않는다.

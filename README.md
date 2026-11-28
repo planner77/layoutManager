@@ -18,6 +18,7 @@ npm --prefix src run dev
 
 - [로컬 검증 안내](out/Issue281.md)에서 필수 프로파일과 이슈별 증거 형식을 확인하세요. 신규 작업은 [#279](https://github.com/planner77/layoutManager/issues/279)의 로컬 검증·PR 0·GitHub Actions 0 정책을 따릅니다.
 - [수동 3-role 출고](out/Issue282.md)는 검증된 정확 소스와 세 이미지 digest에 대한 Owner GO를 요구합니다. [복구점·격리 복원](out/Issue283.md)은 출고 준비 및 실제 배포·복구를 판단할 때 확인합니다.
+- 0.63.0 통합 트리의 설계와 마이그레이션·출고 진행은 [#201 설계](out/Issue201.md)와 [검증 기록](out/IssueEvidence/201.md)에서 확인합니다.
 - 현장 로그인, Windows 포트 8300, 승인된 변경과 실제 운영 증거는 [운영 가이드](out/Operation.md)와 [시험 보고](out/TestReport.md)에 있습니다.
 - Codex는 위험 기반 자동 라우팅을 기본으로 적용합니다. R0/R1은 root 통합, R2/R3는 독립 QA가 필수입니다. `--legacy-sequence`로 실행별 이전 역할 순서를 선택할 수 있습니다. [워크플로 가이드](out/CodexWorkflow.md), [ADR-284](out/Issue284.md).
 - [변경 영역별 설계·시험 문서](out/WorkflowReferences.md)는 구현 범위에 맞는 AC와 ADR을 찾는 진입점입니다.
