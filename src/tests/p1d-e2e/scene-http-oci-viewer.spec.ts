@@ -307,13 +307,35 @@ test('#225 P1-D G7 Editor HTTP upload -> detached OCI Worker -> new authenticate
     const layerPanel=fresh.getByRole('complementary',{name:'전체 화면 레이어'});
     const layer0=layerPanel.getByRole('checkbox',{name:'0',exact:true});
     await expect(layer0).toBeChecked();
-    const layerVisible=await canvas.screenshot();
+    const brightLinePixels=async()=>{
+      const screenshot=await canvas.screenshot({mask:[layerPanel]});
+      return await fresh.evaluate(async encoded=>{
+        const image=new Image();
+        image.src='data:image/png;base64,'+encoded;
+        await image.decode();
+        const copy=new OffscreenCanvas(image.width,image.height);
+        const context=copy.getContext('2d')!;
+        context.drawImage(image,0,0);
+        const width=Math.floor(image.width/2),height=Math.floor(image.height/2);
+        const {data}=context.getImageData(Math.floor(width/2),Math.floor(height/2),width,height);
+        // Inspect the center of the CAD viewport where the fitted white LINE
+        // crosses the black background. Ignore the masked controls and cursor.
+        let bright=0;
+        for(let i=0;i<data.length;i+=4){
+          if(data[i]>160&&data[i+1]>160&&data[i+2]>160)bright++;
+        }
+        return bright;
+      },screenshot.toString('base64'));
+    };
+    const layerVisible=await brightLinePixels();
+    expect(layerVisible).toBeGreaterThan(8);
     await layer0.uncheck();
     await expect(layer0).not.toBeChecked();
-    await expect.poll(async()=>(await canvas.screenshot()).equals(layerVisible)).toBe(false);
+    await expect.poll(brightLinePixels).toBeLessThan(layerVisible-8);
+    const layerHidden=await brightLinePixels();
     await layer0.check();
     await expect(layer0).toBeChecked();
-    await expect.poll(async()=>(await canvas.screenshot()).equals(layerVisible)).toBe(true);
+    await expect.poll(brightLinePixels).toBeGreaterThan(layerHidden+8);
     await fresh.reload();
     await expect(fresh.getByTestId('scene-status')).toContainText('저장된 Scene Asset 복원');
     await expect(fresh.getByTestId('cad-viewer-shell').getByRole('status'))
