@@ -6,6 +6,10 @@
 
 독립 R3 검토에서 다시 그리기 예외 뒤에도 대조 결과가 남는 경로를 찾았다. 이전 표시 상태 복구와 실제 WebGL 오류 주입으로 재검증했다. 후보 필수 검사 첫 시도는 수정 전에 중단했다. 다음 시도에서 Root가 설정한 umask 077이 0644를 기대한 SQLite 잠금 fixture에 적용되어 실패했다. 비공개 증거 위치를 유지하고 시험 프로세스의 umask를 022로 실행해 동일 소스에서 통과했다. [재시험과 전환 근거](IssueEvidence/206.md#2026-11-28--0640-원본-dxf-색상-대조와-로컬-운영)
 
+## 2026-11-28 — #206 Scene 확대의 파선·복원 경계와 릴리스 재시험
+
+운영 DXF 격리 재현에서 파선 거리 속성, 개별 배열 사전검증, 깊이 128 복원, 이전 v1의 정확한 재시도에서 실패를 재현했다. 최초 릴리스는 새 호환 단계가 추가된 뒤 G7 시험의 고정 suffix 기대값에서 실패했다. 구현 경계와 시험 기대값을 수정하고 정확 소스 릴리스를 재실행했다. 이후 두 실제 복제본의 전체 생성·저장·복원·대조를 통과했다. [재현 및 검증](IssueEvidence/206.md#2026-11-28--0641-실도면-scene-저장과-운영-전환)
+
 ## #273 / PR #278 — #741 nonce replay policy 정상 차단과 synthetic fixture 불일치 (2026-11-09)
 
 - **실제 실패:** [PR CI #741/run42572495438](https://github.com/planner77/layoutManager/actions/runs/42572495438), HEAD `1d3331addbc6a39b09f02afa2b9832d565725ceb`, attempt1 `pull_request`, completed FAILURE. `Classify PR scope and audit merge defaults` Job **129012807453 FAILED** in `Check RF-01 durable checkpoints and RF-04 independently verified AC close`; `python3 src/tests/oci/test_release_finalizer_finish.py` 8 tests / 2 ERROR: `test_sequential_sha_chain_and_readable_recovery` at line 112, `test_issue_store_single_append_and_exact_close_patch` at line 225. Both `release_finalizer.Blocked: RFCP_NONCE_OR_RUN_REUSED` from `release_finalizer_checkpoint.proposed_event` (line 168). Required aggregate **129012880389 FAILURE** as dependent; quality, Docker, G7/E2E skipped, #218 A2 scope skipped. Preceding RF01/02/03 and #229 suites PASS. No GHCR, Owner approval or Main release failure observed.
