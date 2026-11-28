@@ -52,6 +52,8 @@ DB와 WAL/SHM·CAD·Scene·G7 및 private 설정을 한 복구점에 결합하�
 
 `build --output-dir <fresh-private-directory>`는 정확 git archive에서 linux/amd64 App/Migrator/CPU Worker를 만들고 UID/native SQLite·OCI 원본 바이트를 검증한다. runtime 데이터와 비밀을 build context에 넣지 않는다. 결과 `build.json`의 Docker image ID와 OCI config digest가 같아야 하며, 최종 승인 digest는 OCI top descriptor다. 내부 platform manifest/config digest도 별도로 보존한다.
 
+Git archive와 출고 로그를 접근 제한된 작업 폴더에 둔다. #201에서는 추출 프로세스의 umask 077이 이미지의 Prisma 디렉터리를 0700으로 만들어 UID 10001의 legacy deploy가 실패했다. 재시험은 비공개 상위 폴더를 유지하고 archive 추출을 umask 022로 실행했다. 이전 빌드의 디렉터리 mode가 재사용되면 관련 BuildKit stage만 새로 빌드한다. 새 이미지에서 UID 10001의 migration 읽기와 fresh legacy deploy/backfill, G7 clone 이관을 각각 확인한다. [원인과 재시험](IssueEvidence/201.md#첫-정확-후보-release-manifest-실패)
+
 정확 source를 동결한 뒤 로컬 검증기를 `--profile release --recovery-input <private283proof> --private-run-dir <absolute-ignored-data-directory>`로 실행한다. `--base`에는 실제 분석 기준 SHA를, `--issue`에는 해당 Issue를 지정한다. 변경 영향에 따라 `--risk db --risk auth --risk scene --risk worker` 등을 추가한다. 이 모드는 실제 실행 로그와 hash가 있는 private JSON을 만들고 tracked MD는 쓰지 않는다. 공개 요약은 게시 source와 혼동하지 않도록 후속 문서 기록으로 분리한다.
 
 `preflight --build-record <build.json> --verify-run <private-run.json> --recovery-input <private283proof> --output-dir <fresh-private-directory>`는 현재 source의 필수 시험/로그, 원래 봉인 archive의 실제 복원, 현재 후보의 등록 G7 호환 edge·업무/파일 보존·App/Worker 실행, package 연결/visibility와 실제 baseline/신규 ref 부재를 검증한다. 이전 PASS JSON이나 caller status를 새 실행으로 승계하지 않는다. 필요한 token은 로컬 비밀 저장소에서 해당 게시 프로세스의 `RELEASE282_GHCR_TOKEN` 환경으로만 전달한다. 명령 인자·로그·앱/빌드 환경에 값이 들어가서는 안 된다.

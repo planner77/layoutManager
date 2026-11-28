@@ -4070,3 +4070,14 @@ Root의39f8c39 archive build는 보안 finding 후13:18:54UTC 의도적으로 �
 
 - 중간 source `285ead234bdd9012f13a3332df81f604a7eba91b`의 release `issue-282-20261128T033523-2a189d327442`는 서명 fixture 두 보완으로 source를 교체하기 위해 중단했다. 이 영수증의 미도달 항목은 NOT RUN이다. 변경 전 제품 수정과 docs는 동일 Reviewer가 별도 읽기 전용 검토했다.
 - V2 카메라 증거의 첫 PNG 전체 비교는 바이트 차이와 큰 diff를 발생시켜 240초 timeout과 cleanup 실패가 뒤따랐다. 이 관측으로 카메라 이동을 판정하지 않았다. 재시험은 실제 V2에 저장된 WCS 마커의 Canvas 투영 좌표와 Zone overlay 0을 사용한다. 기존 로그와 trace를 보존한다.
+
+## 2026-11-28 — #201 정확 후보 보충 계측 재시험
+
+- archive App의 패키지 확인에서 최초 `require('sharp/package.json')`가 exports 경계 `ERR_PACKAGE_PATH_NOT_EXPORTED`로 실패했다. 같은 App image ID의 공개 `require('sharp').versions.sharp`로 바꿔 0.35.5 및 Next 16.4.6을 확인했다. 앞서 완료된 두 이관·보존 결과는 같은 로그의 각 성공 JSON에 보존했다. 최초 합성 probe 로그 SHA256 `b72e769c6b32b7a26979113bdd3c399f4189238e114fce8e0cc4898c0cf4810c`, 패키지 재시험 SHA256 `6080ff78fb3a70bb63f95de157761314f2eac74eca2996d5de9798eda9db839d`.
+- 직접 브라우저 계측의 최초 보충 실행은 그 화면에 표시되지 않는 선택적 metric DOM을 기다리다 실패했다. 원래 로그 SHA256 `fbee2d0686750e77b139c3f4ffebe4a96e55725223898131b28a45b52544b389`. 제품이나 정식 manifest를 바꾸지 않고 정확 빌드의 Chromium CDP call count를 사용하는 별도 재시험으로 연결한다.
+
+- **I201-RELEASE-DOCKER-MIGRATION-MODE**. `issue-282-20261128T034338-11907fce864b`의 docker-roles FAIL/exit1, 후속 필수 4건 NOT RUN. 격리 양성 fresh legacy migrator에서 Prisma 0 migration/P2010을 동일 image로 재현했다. UID 10001에서 migrations mode 0700 접근 불가, 기준 image의 동일 경로는 0755와 migration 6개를 확인했다. 첫 archive 추출 umask 및 BuildKit stage mode 재사용을 보정해 정확 소스 새 OCI 세 역할과 새 전체 manifest를 다시 실행한다. 초기 Docker 로그 SHA256 `24b3289f0cbc6977fe5459b70e0d16daae26d88299b0beb96f4823866c1b119e`. 첫 digest는 게시 대상에서 제외했다. [재시험 증거](IssueEvidence/201.md#첫-정확-후보-release-manifest-실패)
+
+- `I201-RELEASE-DOCKER-MIGRATION-MODE`의 정확 소스 후속: `issue-282-20261128T035740-dd547641543b` 전체 25/25 PASS, stale=false. 새 OCI 형식, UID, 6 SQL, deploy/backfill 및 복구/Worker 실제 재시험 통과 뒤에만 main을 반영했다. 1차 FAIL과 4개 NOT RUN, 최초 부적격 OCI는 그대로 이력에 남는다. [최종 결과](IssueEvidence/201.md#최종-release-manifest-및-main-반영)
+
+- 게시 전 읽기 전용 preflight 완료 뒤에도 #201의 GHCR Candidate/final 게시 및 원격 graph/pull smoke는 실제 Owner GO 전 NOT RUN이다. 복구 사본 READY 0과 실제 과거 운영 #206 비교·현장 로그인·off-host 복구 미실행의 한계는 [#201 최종 증거](IssueEvidence/201.md#게시-전-owner-승인-대기)에 남겼다.
