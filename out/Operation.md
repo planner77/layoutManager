@@ -6,9 +6,15 @@
 
 정식 App, Migrator, CPU Worker 태그는 각각 `0.63.0`, `0.63.0-migrate`, `0.63.0-cpu-worker`다. 이미지 source는 `652db4eaf849c48017c9d3fe317c8aa0a28e1461`이다. 0.62.0 격리 복구점과 전방 migration 시험, 정확 digest 및 실제 게시 영수증은 [#201 증거](IssueEvidence/201.md#2026-11-28--실제-owner-승인과-0630-게시)를 참조한다. 운영 전환에는 실제 운영 볼륨의 새로운 복구점과 별도 배포 승인이 필요하다.
 
-## 현재 운영 상태 — 0.62.0, Windows localhost:8300 (2026-11-15)
+## 현재 로컬 운영 — 0.64.0, Windows localhost:8300 (2026-11-28)
 
-현재 접속 주소는 `http://localhost:8300/g7-runtime`이며 active private Compose 환경 파일은 `data/release-proof/0.62.0-20261115/production-port8300.env`다. 과거 deployment record의 hash-bound 입력인 `production.env`는 덮어쓰지 않고 보존한다. 0.62.0 App만 같은 image로 재생성했고 기존 `cad-layout-viewer-g7` volume을 사용한다. Worker는 재생성하지 않았다.
+Windows에서 [운영 앱](http://localhost:8300/g7-runtime)을 열 수 있다. 소스는 `42263ffd11b1d2195040561085370404f2f6d447`이다. 운영 Compose는 변경 작업공간의 private `data/issue206/operation064/production-064.env`와 기존 `cad-layout-viewer-g7` 볼륨을 사용한다. App과 네트워크가 차단된 CPU Worker가 각각 1개 실행 중이다. Worker의 내부 origin은 이전 3000에서 App과 같은 8300으로 맞췄다. App 상태 API 200, G7 ACTIVE·익명 세션 401, Worker 첫 회차 IDLE을 확인했다.
+
+0.62.0의 암호화 복구 사본으로 후보의 Tree 이관을 검증한 뒤 운영 볼륨을 같은 경로로 이관했다. 원본 2건의 해시와 기존 업무 DB 행을 확인했다. 운영의 READY Scene은 0건이다. 0.64.0 이미지는 이 Docker 호스트에서 빌드하고 사용했다. 기존 0.62.0 환경 파일과 암호화 복구점은 별도로 보관한다. [전환 증거](IssueEvidence/206.md#2026-11-28--0640-원본-dxf-색상-대조와-로컬-운영)
+
+## 이전 운영 상태 — 0.62.0, Windows localhost:8300 (2026-11-15)
+
+당시 접속 주소는 `http://localhost:8300/g7-runtime`이며 active private Compose 환경 파일은 `data/release-proof/0.62.0-20261115/production-port8300.env`다. 과거 deployment record의 hash-bound 입력인 `production.env`는 덮어쓰지 않고 보존한다. 0.62.0 App만 같은 image로 재생성했고 기존 `cad-layout-viewer-g7` volume을 사용한다. Worker는 재생성하지 않았다.
 
 Windows port3000은 관측된 IPv4/IPv6 excluded range 2979–3078에 있고 loopback bind가 error10013으로 실패했다. 예약 owner/cause는 확인되지 않았다. 이전 static portproxy 시도는 실패·rollback으로 보존한다. Windows IPv4 localhost/127.0.0.1은 port8300에서 통과했고 explicit `::1`은 아직 연결되지 않는다. 실제 user login 및 browser navigation은 미검증이다. 새 QA/운영 증거와 한계는 [TestReport](TestReport.md#u-windows-port8300-20261115--actual-app-only-host-port-change)에 기록했다. Default/소스 버전은 바뀌지 않았고 excluded range, service 또는 firewall은 변경하지 않았다.
 

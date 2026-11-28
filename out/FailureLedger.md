@@ -2,6 +2,10 @@
 
 새 실패는 [IssueEvidence/281](IssueEvidence/281.md) 같은 Issue별 append-only 정본에 기록하고 이 문서를 공통 검색 인덱스로 사용한다. `verify:local lookup --query <번호/모듈/코드>`로 조회한다. 아래 PR/CI 기록은 당시 이력이며 새 작업의 PR/Actions 실행 요건이 아니다. 현재 정책·회귀 선택은 [Issue281](Issue281.md)을 따른다.
 
+## 2026-11-28 — #206 대조 프레임 복구와 로컬 실행 환경
+
+독립 R3 검토에서 다시 그리기 예외 뒤에도 대조 결과가 남는 경로를 찾았다. 이전 표시 상태 복구와 실제 WebGL 오류 주입으로 재검증했다. 후보 필수 검사 첫 시도는 수정 전에 중단했다. 다음 시도에서 Root가 설정한 umask 077이 0644를 기대한 SQLite 잠금 fixture에 적용되어 실패했다. 비공개 증거 위치를 유지하고 시험 프로세스의 umask를 022로 실행해 동일 소스에서 통과했다. [재시험과 전환 근거](IssueEvidence/206.md#2026-11-28--0640-원본-dxf-색상-대조와-로컬-운영)
+
 ## #273 / PR #278 — #741 nonce replay policy 정상 차단과 synthetic fixture 불일치 (2026-11-09)
 
 - **실제 실패:** [PR CI #741/run42572495438](https://github.com/planner77/layoutManager/actions/runs/42572495438), HEAD `1d3331addbc6a39b09f02afa2b9832d565725ceb`, attempt1 `pull_request`, completed FAILURE. `Classify PR scope and audit merge defaults` Job **129012807453 FAILED** in `Check RF-01 durable checkpoints and RF-04 independently verified AC close`; `python3 src/tests/oci/test_release_finalizer_finish.py` 8 tests / 2 ERROR: `test_sequential_sha_chain_and_readable_recovery` at line 112, `test_issue_store_single_append_and_exact_close_patch` at line 225. Both `release_finalizer.Blocked: RFCP_NONCE_OR_RUN_REUSED` from `release_finalizer_checkpoint.proposed_event` (line 168). Required aggregate **129012880389 FAILURE** as dependent; quality, Docker, G7/E2E skipped, #218 A2 scope skipped. Preceding RF01/02/03 and #229 suites PASS. No GHCR, Owner approval or Main release failure observed.
