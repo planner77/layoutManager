@@ -24,15 +24,14 @@ const sha=(bytes:Buffer)=>createHash('sha256').update(bytes).digest('hex');
 function requireOwned():void{
   const ci=process.env.G7_P1D_MODE==='ci'&&process.env.GITHUB_ACTIONS==='true'&&
     process.env.GITHUB_EVENT_NAME==='pull_request'&&
-    /^layoutmanager-ci-p1d-\d+-\d+$/.test(volume)&&
-    workerImage==='cad-layout-viewer:ci-cpu-worker';
+    /^layoutmanager-ci-p1d-\d+-\d+$/.test(volume);
   const localRun=process.env.G7_P1D_LOCAL_RUN_ID??'';
   const local=process.env.G7_P1D_MODE==='local'&&process.env.GITHUB_ACTIONS!=='true'&&
     /^[A-Za-z0-9-]{1,80}$/.test(localRun)&&
     volume===`layoutmanager-vl-p1d-${localRun.toLowerCase()}`&&
-    /^[a-f0-9]{64}$/.test(process.env.G7_P1D_SOURCE_FINGERPRINT??'')&&
-    /^sha256:[a-f0-9]{64}$/.test(workerImage);
+    /^[a-f0-9]{64}$/.test(process.env.G7_P1D_SOURCE_FINGERPRINT??'');
   if((!ci&&!local)||
+     !/^sha256:[a-f0-9]{64}$/.test(workerImage)||
      !/^[a-f0-9]{40}$/.test(sourceCommit)||
      !['P1D_CI_ONLY','P1D_LOCAL_ONLY'].includes(process.env.G7_P1D_OWNERSHIP_MARKER??'')||
      !probeSource.endsWith('/src/tests/oci/scene-p1d-probe.mjs')||
@@ -244,6 +243,8 @@ test('#225 P1-D G7 Editor HTTP upload -> detached OCI Worker -> new authenticate
     expect(published).toMatchObject({job:{status:'READY',attempt:1},
       assets:1,originalShaValid:true,published:1});
     expect(published.pointer?.revision).toBe(0);
+    expect(workerTick().outcome).toBe('IDLE');
+    expect(probe(good.id)).toEqual(published);
     const ready=await page.request.get('/api/cad-files/'+good.id+'/scene');
     expect(ready.status()).toBe(200);
     const status=await ready.json() as {status:string;assetId:string;contentUrl:string;

@@ -97,13 +97,13 @@ for pair in "$runtime_image:app" "$migrator_image:migrator" "$worker_image:cpu-w
     test "$(docker image inspect "$image" --format '{{index .Config.Labels "com.planner77.local.source-fingerprint"}}')" = "$VERIFY_LOCAL_SOURCE_FINGERPRINT"
     test "$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.version"}}')" = "$version"
     test "$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.source"}}')" = 'https://github.com/planner77/layoutManager'
-    case "$role" in
-      app) runtime_image="$image_id" ;;
-      migrator) migrator_image="$image_id" ;;
-      cpu-worker) worker_image="$image_id" ;;
-    esac
-    echo "P1D_IMAGE role=$role id=$image_id"
   fi
+  case "$role" in
+    app) runtime_image="$image_id" ;;
+    migrator) migrator_image="$image_id" ;;
+    cpu-worker) worker_image="$image_id" ;;
+  esac
+  echo "P1D_IMAGE role=$role id=$image_id"
 done
 port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
 [[ "$port" =~ ^[0-9]{4,5}$ ]] || exit 2
@@ -112,11 +112,13 @@ origin="http://127.0.0.1:$port"
 docker volume create --label com.planner77.purpose=ci-scene-p1d \
   --label "com.planner77.run-id=$owner_run" --label "com.planner77.mode=$mode" "$volume" >/dev/null
 owned=true
-docker network create --internal --label com.planner77.purpose=ci-scene-p1d \
+# An internal Docker bridge suppresses published host ports. The App binds only
+# host loopback on this bridge. Worker and probe still use --network none.
+docker network create --opt com.docker.network.bridge.enable_ip_masquerade=false --label com.planner77.purpose=ci-scene-p1d \
   --label "com.planner77.run-id=$owner_run" --label "com.planner77.mode=$mode" "$network" >/dev/null
 network_owned=true
 test "$(docker volume inspect "$volume" --format '{{index .Labels "com.planner77.run-id"}} {{index .Labels "com.planner77.mode"}}')" = "$owner_run $mode"
-test "$(docker network inspect "$network" --format '{{.Internal}} {{index .Labels "com.planner77.run-id"}} {{index .Labels "com.planner77.mode"}}')" = "true $owner_run $mode"
+test "$(docker network inspect "$network" --format '{{index .Options "com.docker.network.bridge.enable_ip_masquerade"}} {{index .Labels "com.planner77.run-id"}} {{index .Labels "com.planner77.mode"}}')" = "false $owner_run $mode"
 shared=(
   --mount "type=volume,source=$volume,target=/data"
   -e G7_GREENFIELD_MODE=true
