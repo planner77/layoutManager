@@ -2,6 +2,10 @@
 
 개발 환경의 계측·Task Context·실패 검색·개발 중 검사와 승인형 후보 라우팅은 [CodexWorkflow](CodexWorkflow.md)를 따른다. 이 개발 도구와 아래 #282/#283 운영 경계는 각자의 수용 근거로 판단한다.
 
+## GHCR 0.63.0 게시 — Issue #201 (2026-11-28)
+
+정식 App, Migrator, CPU Worker 태그는 각각 `0.63.0`, `0.63.0-migrate`, `0.63.0-cpu-worker`다. 이미지 source는 `652db4eaf849c48017c9d3fe317c8aa0a28e1461`이다. 0.62.0 격리 복구점과 전방 migration 시험, 정확 digest 및 실제 게시 영수증은 [#201 증거](IssueEvidence/201.md#2026-11-28--실제-owner-승인과-0630-게시)를 참조한다. 운영 전환에는 실제 운영 볼륨의 새로운 복구점과 별도 배포 승인이 필요하다.
+
 ## 현재 운영 상태 — 0.62.0, Windows localhost:8300 (2026-11-15)
 
 현재 접속 주소는 `http://localhost:8300/g7-runtime`이며 active private Compose 환경 파일은 `data/release-proof/0.62.0-20261115/production-port8300.env`다. 과거 deployment record의 hash-bound 입력인 `production.env`는 덮어쓰지 않고 보존한다. 0.62.0 App만 같은 image로 재생성했고 기존 `cad-layout-viewer-g7` volume을 사용한다. Worker는 재생성하지 않았다.

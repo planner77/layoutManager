@@ -4081,3 +4081,5 @@ Root의39f8c39 archive build는 보안 finding 후13:18:54UTC 의도적으로 �
 - `I201-RELEASE-DOCKER-MIGRATION-MODE`의 정확 소스 후속: `issue-282-20261128T035740-dd547641543b` 전체 25/25 PASS, stale=false. 새 OCI 형식, UID, 6 SQL, deploy/backfill 및 복구/Worker 실제 재시험 통과 뒤에만 main을 반영했다. 1차 FAIL과 4개 NOT RUN, 최초 부적격 OCI는 그대로 이력에 남는다. [최종 결과](IssueEvidence/201.md#최종-release-manifest-및-main-반영)
 
 - 게시 전 읽기 전용 preflight 완료 뒤에도 #201의 GHCR Candidate/final 게시 및 원격 graph/pull smoke는 실제 Owner GO 전 NOT RUN이다. 복구 사본 READY 0과 실제 과거 운영 #206 비교·현장 로그인·off-host 복구 미실행의 한계는 [#201 최종 증거](IssueEvidence/201.md#게시-전-owner-승인-대기)에 남겼다.
+
+- 새 승인 계획의 Candidate 및 final은 VERIFIED까지 완료했다. 과거 HALT 시도를 승격하거나 재개하지 않았다. [정확 게시 증거](IssueEvidence/201.md#2026-11-28--실제-owner-승인과-0630-게시)
