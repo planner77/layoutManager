@@ -4048,3 +4048,9 @@ Root의39f8c39 archive build는 보안 finding 후13:18:54UTC 의도적으로 �
 - Issue #284 · [evidence](IssueEvidence/284.md) · run `issue-284-20261128T002603-8d8b723b05d4` · `SOURCE_DRIFT` · FAIL · cause source fingerprint changed during verification · fix pending · retest required.
 
 - Issue #284 · - 2026-11-28T00:26:21+00:00 interpretation of `issue-284-20261128T002603-8d8b723b05d4`: cause Documentation command supplied symbolic HEAD; the CLI rejected the required full base SHA before reading source. The generic SOURCE_DRIFT marker means source identity was unavailable.; fix Resolve git rev-parse HEAD and supply the full commit SHA.; regression Documentation policy review, Markdown links, and exact source identity.; retest issue-284-20261128T002608-bbeb9f67c767.
+
+- Issue #284 · #215 R2 · [실행 증거](IssueEvidence/284.md#215-대표-r2-동일-조건-재검증) · `affected-integration` FAIL · 중첩 임시 경로를 기존 `G7_S3_DISPOSABLE_MIGRATION_ONLY` 가드가 거절했다. 격리 fixture가 기본 임시 경로에 전용 디렉터리를 만들도록 실행 환경을 수정했다. G7 가드를 유지하고 최종 양쪽 전체 필수 검사 16/16 PASS.
+
+- Issue #284 · #215 R2 · [실행 증거](IssueEvidence/284.md#215-대표-r2-동일-조건-재검증) · `docker-roles` FAIL · 제한 umask로 복제한 파일을 Docker migrator 사용자가 읽지 못했다. 비공개 상위 디렉터리 내부에서 정상 checkout 권한으로 복제했다. 세 Docker 역할과 Scene Worker OCI 포함 양쪽 16/16 PASS. 같은 준비 상태의 보완 후보에서 중단된 실행과 원본 영수증은 별도 보존했다.
+
+- Issue #284 · #215 R2 · [실행 증거](IssueEvidence/284.md#215-대표-r2-동일-조건-재검증) · 보충 브라우저 설정 FAIL · 생성 Prisma Client를 복사하고 실제 권한 변경 경로를 기다리도록 공통 시험을 수정했다. 계정 이동 확인은 실제 서명 서버에서 실행했다. 최초 로그와 판정을 보존하고 최종 공통 보충 시험 양쪽 14/14 PASS.
