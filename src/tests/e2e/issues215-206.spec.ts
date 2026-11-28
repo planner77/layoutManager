@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {build} from 'esbuild';
-import type {buildLegacyReady} from './ready-source-contrast-fixture';
+import type {buildLegacyReady,compareWithFailedFrame} from './ready-source-contrast-fixture';
 import {CANVAS_BACKGROUND_KEY} from '../../features/cad-viewer/canvas-background';
 import {masterFields} from './master-helper';
 import {clickViewerCommand,clickViewerTestCommand,openViewerMenu} from './viewer-menu-helper';
@@ -53,12 +53,6 @@ test('AC-BG-05 explicitly compares a legacy Browser READY scene and repaints onl
   await page.route('**/__ready-contrast-fixture',route=>route.fulfill({
     contentType:'text/html',body:'<!doctype html><script src="/__ready-contrast-fixture.js"></script>',
   }));
-  await page.goto('/__ready-contrast-fixture');
-  const packets=await page.evaluate(async({text,id,sha})=>{
-    const fixture=window as unknown as {buildLegacyReady:typeof buildLegacyReady};
-    return [await fixture.buildLegacyReady(text,id,sha,false), await fixture.buildLegacyReady(text,id,sha,true)];
-  },{text,id,sha});
-
   await page.addInitScript(key=>{
     localStorage.setItem(key,'#ffffff');
     const getContext=HTMLCanvasElement.prototype.getContext;
@@ -66,6 +60,16 @@ test('AC-BG-05 explicitly compares a legacy Browser READY scene and repaints onl
       return Reflect.apply(getContext,this,[type,type==='webgl2'?{...options,preserveDrawingBuffer:true}:options]);
     } as typeof getContext;
   },CANVAS_BACKGROUND_KEY);
+  await page.goto('/__ready-contrast-fixture');
+  const packets=await page.evaluate(async({text,id,sha})=>{
+    const fixture=window as unknown as {buildLegacyReady:typeof buildLegacyReady};
+    return [await fixture.buildLegacyReady(text,id,sha,false), await fixture.buildLegacyReady(text,id,sha,true)];
+  },{text,id,sha});
+  const failedFrame=await page.evaluate(({text,packet})=>{
+    const fixture=window as unknown as {compareWithFailedFrame:typeof compareWithFailedFrame};
+    return fixture.compareWithFailedFrame(text,packet);
+  },{text,packet:packets[0]});
+  expect(failedFrame).toEqual({attempted:true,error:'fixture frame callback failed',before:0,after:0,nextFrame:0});
   let packet=packets[0],gets=0,badSource=false;
   const delayed={hold:undefined as Promise<void>|undefined,finished:false};
   await page.route(`**${sceneUrl}`,route=>route.fulfill({json:{

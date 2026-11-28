@@ -411,8 +411,15 @@ export class ThreeDxfViewerAdapter implements CadViewerAdapter {
           !selected?.color||selected.color.getHex()!==0xffffff)throw new Error('SCENE_CONTRAST_MISMATCH');
         materials.add(selected as ReturnType<typeof collectBlackMaterials>[number]);
       }
+      const prior=this.verifiedLegacyMaterials;
       this.verifiedLegacyMaterials=[...materials];
-      this.render();
+      try{
+        this.render();
+      }catch(error){
+        this.verifiedLegacyMaterials=prior;
+        try{this.render();}catch{/* Keep the comparison failure as the reported error. */}
+        throw error;
+      }
       return slots.length;
     }finally{
       URL.revokeObjectURL(url);
