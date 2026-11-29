@@ -2,6 +2,7 @@
 
 - 원본 등록이 완료된 DXF가 CPU Worker의 변환 범위를 벗어나면 자동 Scene 생성 범위 안내를 표시한다.
 - 0.64.1의 G7 스키마와 데이터 계약으로 전방 호환 경로를 등록했다. [수용 기준](Issue218.md#issue-218-종료-준비--2026-11-29)
+- App·Migrator·CPU Worker를 GHCR에 게시하고 digest로 8300 운영에 반영했다. [검증 및 전환 기록](IssueEvidence/218.md#2026-11-29--ghcr-정식-게시와-8300-운영-전환)
 
 ## 0.64.1 — 복잡한 DXF의 Browser READY Scene 저장
 
