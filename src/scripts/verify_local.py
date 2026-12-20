@@ -49,8 +49,16 @@ DEV_CHECKS = (
     "docs-links", "preflight", "prisma-generate", "typecheck", "lint", "cli-contract",
     "affected-integration", "selected-browser", "build",
 )
-WORKFLOW_CODE = re.compile(r"src/(?:scripts/(?:workflow_[a-z0-9_]+|(?:verify|release)_local(?:_[a-z0-9_]+)?)\.py|tests/test_workflow_284\.py)")
+WORKFLOW_CODE = re.compile(
+    r"src/(?:scripts/(?:workflow_[a-z0-9_]+|release_local(?:_[a-z0-9_]+)?)"
+    r"|tests/test_(?:workflow_284|release_local(?:_oci)?))\.py"
+)
 WORKFLOW_CONFIG = re.compile(r"\.codex/(?:config\.toml|agents/[A-Za-z0-9_-]+\.toml)")
+
+
+def is_verifier(path: str) -> bool:
+    return path in {"src/tests/test_verify_local.py", "src/vitest.config.ts"} or (
+        path.startswith("src/scripts/verify_local") and path.endswith(".py"))
 
 
 def is_agent_instruction(path: str) -> bool:
@@ -138,7 +146,7 @@ def classify_path(path: str) -> Impact:
     if path.endswith(".md"):
         return Impact(frozenset(), False, False, False)
     risks = set()
-    if WORKFLOW_CONFIG.fullmatch(path) or WORKFLOW_CODE.fullmatch(path):
+    if is_verifier(path) or WORKFLOW_CONFIG.fullmatch(path) or WORKFLOW_CODE.fullmatch(path):
         risks.add("deploy")
     if path in EXACT_RISKS:
         risks.add(EXACT_RISKS[path])
@@ -189,12 +197,13 @@ def manifest(profile: str, risks: list[str], paths: list[str], fixture: str | No
         item = command(argv, cwd, True, why, timeout)
         item["id"] = id
         items.append(item)
-    cli_changed = any(p.startswith("src/scripts/verify_local") or p == "src/tests/test_verify_local.py"
-                      for p in paths if not p.endswith(".md"))
+    cli_changed = any(map(is_verifier, paths))
     workflow_changed = cli_changed or any(
         is_agent_instruction(path) or path.startswith((".codex/", "src/scripts/workflow_"))
         or path == "src/tests/test_workflow_284.py" for path in paths)
     if profile == "docs":
+        if selected_unit or selected_e2e:
+            raise ValueError("docs cannot run --unit or --e2e; use standard or higher")
         add("docs-links", ["python3", "scripts/verify_local_docs.py", *["../" + p for p in paths if p.endswith(".md")]], "changed Markdown local links", timeout=60)
         if docs_review:
             add("docs-policy-review", ["python3", "scripts/verify_local_docs_review.py", docs_review], "named reviewer policy/content review record", timeout=30)
@@ -223,6 +232,9 @@ def manifest(profile: str, risks: list[str], paths: list[str], fixture: str | No
             tests.extend(["tests/integration/scene-storage-s3.test.ts", "tests/integration/storage-cleanup.test.ts"])
         impacts = [classify_path(path) for path in paths]
         sources = (["risk-mapped integration"] if tests else []) + (["explicit --unit"] if selected_unit else [])
+        if "src/vitest.config.ts" in paths and not selected_unit:
+            tests.append("tests/unit/master-tree.test.ts")
+            sources.append("Vitest configuration and per-file result smoke")
         tests.extend(selected_unit or [])
         tests = sorted(set(tests))
         if tests:
@@ -413,12 +425,20 @@ def append_private_release(directory: str, run: dict) -> str:
     result = target / (run["id"] + ".json")
     safe_target(result)
     raw = json.dumps(run, ensure_ascii=False, sort_keys=True, indent=2).encode()
+    # Bind the whole private receipt to the original log directory. Rebuilding a
+    # manifest from edited selectors alone cannot prove which files actually ran.
+    if run["status"] == "PASS":
+        digest = LOGS / run["id"] / "receipt.sha256"
+        safe_target(digest)
+        with digest.open("xb") as stream:
+            stream.write(sha(raw).encode("ascii"))
+            stream.flush()
+            os.fsync(stream.fileno())
     fd = os.open(result, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
-    try:
-        os.write(fd, raw)
-        os.fsync(fd)
-    finally:
-        os.close(fd)
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(raw)
+        stream.flush()
+        os.fsync(stream.fileno())
     directory_fd = os.open(target, os.O_RDONLY | os.O_DIRECTORY)
     try:
         os.fsync(directory_fd)
@@ -469,6 +489,7 @@ def append_evidence(issue: str, run: dict, logs: dict[str, str]) -> None:
                  "<details><summary>Reproduction inputs and environment</summary>\n\n```json\n",
                  json.dumps({"base": run['start']['source'].get('base'), "tree": run['start']['source'].get('tree'),
                              "paths": run['start']['source'].get('paths'), "environment": run['start'].get('environment'),
+                             "selection_reason": run.get("selection_reason"), "selected_tests": run["start"].get("selected_tests"),
                              "commands": [{"id": c['id'], "argv": c.get('argv'), "cwd": c.get('cwd'), "why": c.get('why')} for c in run['cases']]},
                             ensure_ascii=False, indent=2), "\n```\n\n</details>\n\n",
                  "| ID | Required | Result | Exit | Reason | Log |\n|---|---|---|---:|---|---|\n"]
@@ -486,7 +507,7 @@ def append_evidence(issue: str, run: dict, logs: dict[str, str]) -> None:
                 for case in failures:
                     stream.write(f"\n- Issue #{issue} · [evidence](IssueEvidence/{issue}.md) · run `{run['id']}` · `{case['id']}` · `{case['status']}` · code `{case.get('exit_code')}` · module `{case['id']}` · cause UNKNOWN · fix pending fingerprint `{run['end']['source']['fingerprint']}` · retest pending.\n")
                 if run["stale"]:
-                    stream.write(f"\n- Issue #{issue} · [evidence](IssueEvidence/{issue}.md) · run `{run['id']}` · `SOURCE_DRIFT` · FAIL · cause source fingerprint changed during verification · fix pending · retest required.\n")
+                    stream.write(f"\n- Issue #{issue} · [evidence](IssueEvidence/{issue}.md) · run `{run['id']}` · `SOURCE_DRIFT` · FAIL · cause source identity or change scope changed during verification · fix pending · retest required.\n")
                 stream.flush()
                 os.fsync(stream.fileno())
 
@@ -528,6 +549,22 @@ def append_failure_interpretation(issue: str, run_id: str, cause: str, fix: str,
             stream.flush(); os.fsync(stream.fileno())
 
 
+def passed_files(report: Path, runner: str) -> set[Path]:
+    """Only an executed, passing test counts toward coverage of a named file."""
+    data = json.loads(report.read_text())
+    if runner == "vitest":
+        return {Path(suite["name"]) for suite in data["testResults"]
+                if any(test["status"] == "passed" for test in suite["assertionResults"])}
+
+    def specs(suite):
+        yield from suite.get("specs", [])
+        for child in suite.get("suites", []):
+            yield from specs(child)
+
+    return {SRC / "tests/e2e" / spec["file"] for spec in specs(data)
+            if any(result["status"] == "passed" for test in spec["tests"] for result in test["results"])}
+
+
 def run_case(item: dict, run_id: str, secrets: list[str], fingerprint: str) -> dict:
     result = {k: item[k] for k in ("id", "argv", "cwd", "required", "why")}
     result["started"] = utc()
@@ -540,10 +577,12 @@ def run_case(item: dict, run_id: str, secrets: list[str], fingerprint: str) -> d
     elif item.get("missing"):
         result["reason"] = "missing prerequisite: " + item["missing"]
     else:
+        report = None
         try:
             child_env = {k: v for k, v in os.environ.items()
                          if not SECRET_KEYS.search(k) and not FORBIDDEN_ENV.search(k)
-                         and not k.upper().startswith(("AWS_", "G7_", "CAD_"))}
+                         and not k.upper().startswith(("AWS_", "G7_", "CAD_"))
+                         and k not in {"VERIFY_LOCAL_VITEST_REPORT", "PW_TEST_REPORTER", "PLAYWRIGHT_JSON_OUTPUT_FILE"}}
             runtime = LOGS / run_id / "runtime"
             safe_target(runtime)
             runtime.mkdir(parents=True, exist_ok=True)
@@ -555,7 +594,19 @@ def run_case(item: dict, run_id: str, secrets: list[str], fingerprint: str) -> d
                               "CAD_S3_TIMEOUT_MS": ""})
             child_env["VERIFY_LOCAL_SOURCE_FINGERPRINT"] = fingerprint
             child_env["VERIFY_LOCAL_RUN_ID"] = run_id
-            p = subprocess.Popen(item["argv"], cwd=ROOT / item["cwd"], stdout=subprocess.PIPE,
+            argv = item["argv"]
+            named = {SRC / arg for arg in argv if arg.startswith("tests/") and arg.endswith((".test.ts", ".spec.ts"))}
+            if named and argv[:2] in (["npx", "vitest"], ["npx", "playwright"]):
+                target = runtime / (item["id"] + ".json")
+                safe_target(target)
+                if target.exists():
+                    raise ValueError("refusing to reuse test report")
+                report = target
+                if argv[1] == "vitest":
+                    child_env["VERIFY_LOCAL_VITEST_REPORT"] = str(report)
+                else:
+                    child_env.update(PW_TEST_REPORTER="json", PLAYWRIGHT_JSON_OUTPUT_FILE=str(report))
+            p = subprocess.Popen(argv, cwd=ROOT / item["cwd"], stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE, text=True, errors="replace", start_new_session=True,
                                  env=child_env)
             try:
@@ -582,12 +633,26 @@ def run_case(item: dict, run_id: str, secrets: list[str], fingerprint: str) -> d
             result["status"] = "PASS" if p.returncode == 0 else "FAIL"
             result["reason"] = "exit 0" if p.returncode == 0 else "exit " + str(p.returncode)
             output = stdout + "\n[stderr]\n" + stderr
+            if report and p.returncode == 0:
+                try:
+                    safe_target(report)
+                    missing = named - passed_files(report, argv[1])
+                except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                    missing = named
+                if missing:
+                    result["status"] = "FAIL"
+                    result["reason"] = "no passing test reported for " + ", ".join(
+                        sorted(str(path.relative_to(SRC)) for path in missing))
+                    output += "\n" + result["reason"]
         except subprocess.TimeoutExpired as exc:
             result["reason"] = "timeout after " + str(item["timeout_seconds"]) + "s"
             output = str(exc.stdout or b"") + "\n" + str(exc.stderr or b"")
         except OSError as exc:
             result["reason"] = "spawn error: " + exc.__class__.__name__
             output = str(exc)
+        finally:
+            if report is not None:
+                report.unlink(missing_ok=True)
         log_dir = LOGS / run_id
         safe_target(log_dir)
         log_dir.mkdir(parents=True, exist_ok=False) if not log_dir.exists() else None
@@ -641,7 +706,7 @@ def dev_check(args, run_id: str, secrets: list[str]) -> int:
     cases = [run_case(items[check_id], log_id, secrets, start["fingerprint"]) for check_id in checks]
     try:
         end = source_state(args.base)
-        stale = any(start[key] != end[key] for key in ("fingerprint", "head", "tree"))
+        stale = start != end
     except (ValueError, OSError, subprocess.TimeoutExpired):
         stale = True
     status = "PASS" if not stale and all(case["status"] == "PASS" for case in cases) else "FAIL"
@@ -773,7 +838,8 @@ def main() -> int:
         try:
             end_state = source_state(args.base)
             end = metadata(end_state, args.profile, risks, args.synthetic_auth_clock, selected_tests)
-            stale = any(start_state[key] != end_state[key] for key in ("fingerprint", "head", "tree"))
+            # A staged edit can expand the required manifest even with unchanged worktree bytes.
+            stale = start_state != end_state
             if start["environment"] != end["environment"]:
                 cases.append({"id": "environment-end-identity", "argv": [], "cwd": ".", "required": True,
                               "why": "same observed toolchain and lockfile at verification start and end",
@@ -788,7 +854,7 @@ def main() -> int:
                           "exit_code": None, "status": "NOT RUN", "reason": "post-run source read failed"})
         status = "PASS" if not stale and any(c["required"] and c["status"] == "PASS" for c in cases) and all(c["status"] == "PASS" for c in cases if c["required"]) else "FAIL"
         run = {"id": run_id, "issue": args.issue, "started": started, "ended": utc(), "start": start,
-               "end": end, "stale": stale, "status": status, "cases": cases}
+               "end": end, "selection_reason": reason, "stale": stale, "status": status, "cases": cases}
         if args.private_run_dir:
             evidence = append_private_release(args.private_run_dir, redact_object(run, secrets))
         else:

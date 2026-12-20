@@ -4237,3 +4237,47 @@ Root의39f8c39 archive build는 보안 finding 후13:18:54UTC 의도적으로 �
 WSL2 내부의 8300 상태 응답을 Windows 접근 가능 근거로 사용했다. Windows IPv4·IPv6 TCP 제외 범위 8299~8398에 8300이 포함됐고 두 루프백의 bind가 오류 10013으로 실패했다. 예약 주체는 확인하지 않았다. WSL IP 직접 접속은 인증 요청에서 404가 발생했다.
 
 기존 이미지·볼륨과 인증 정책을 유지하고 공개 포트와 허용 origin의 포트를 함께 18300으로 변경했다. [재시험](IssueEvidence/286.md)에서 Windows localhost 연결 및 Edge 로그인 양식을 확인했다. 이후 Windows에서 사용 가능한 주소를 안내하기 전에 호스트에서 직접 앱·인증 경계를 확인한다.
+
+### LM286-SELECT-01 · b97e68b 후속 회귀
+
+- 계획 커밋 `fb24285`의 소스와 `1f6ac18`의 회귀 시험으로 7개 메서드에서 34개 실패 단언, 출고 선택 2개 메서드에서 4개 실패 단언을 확인했다. 준비 중 최신 모델명 단언 차이와 부분 추출로 인한 candidate_registry import 오류는 환경 문제였다. 당시 시험 버전과 전체 src로 바로잡아 분리했다.
+- 최신 기준에서 docs의 미실행 선택 기록, 계획 근거 누락, Git 인덱스 변경으로 G7 경로가 추가된 뒤 기존 문서 계획으로 PASS하는 현상, 계약 시험 단독 변경 R1을 재현했다. 출고 증거의 base·경로와 종료 위험·프로파일 변조도 허용됐다. 공통 분류와 양 끝의 소스·입력 대조로 보완했다.
+- Vitest의 실제 파일 전체 SKIP과 정상 파일 조합은 종료값 0이었다. 직접 지정한 시험마다 실행 결과를 대조한다. 검증기 진단 `dev-286-45fcef0669824758b8025060a1afcc0c`에서 의도한 누락 파일을 FAIL로 차단하고 `dev-286-2302a06b135c48c1b5ab809c795a81ee`에서 정상 3개 파일 24건이 통과했다. Vitest 설정 단독 변경도 R3와 두 계약을 적용했다. 실행기 JSON 형식이 달라지면 확인 불가 파일을 차단하고 비식별 재현과 새 TC를 추가한다.
+- Git 제외 `data/verify-local/diagnostics-286/`의 red-plan, red-complete, red-current, red-current-release, red-skip, red-config 로그와 green-final 로그에 재현·집중 재시험을 보존했다. 검증기·워크플로 40건과 출고 선택 2건 PASS. [최종 실행별 근거](IssueEvidence/286.md)를 함께 확인한다.
+
+### LM286-SELECT-01 · 독립 QA 1차 차단
+
+- `issue-286-20261220T101345-190e8486ebe5`의 동결 소스를 독립 검토한 결과, 동일 해시를 갖춘 다른 검사 또는 과거 실행의 로그 대체, 양 끝의 기준을 후보 SHA로 바꾼 축소 계획, Vitest 설정만 변경했을 때 실제 Vitest 미선정을 재현했다. 진단 `red-qa1-release.log` 3건과 `red-qa1-config.log` 1건이다.
+- 출고 사전 검사에서 최초 SHA를 별도 입력받아 계획에 보존하고, 실행 영수증 파일명과 실행 ID·검사 ID별 로그 및 해시를 확인한다. Vitest 설정 변경은 명시 시험이 없으면 작은 트리 단위 시험을 사용한다. 재시험과 별도 QA는 [실행별 증거](IssueEvidence/286.md)에 연결한다.
+
+### LM286-SELECT-01 · 독립 QA 2차 차단
+
+- `issue-286-20261220T102746-20c693d18292`에서 앞선 세 건은 해결했다. 비공개 출고 영수증 양 끝의 선택 시험과 argv를 동시에 바꾸면 내부 비교가 일치해 원본 로그가 그대로여도 잘못 수용했다. 진단 `red-qa2-sorted.log`의 단위·브라우저 두 건으로 확인했다. 단위 파일명 변경 시 정렬 순서가 달라지면 기존 명령 검사에서 먼저 차단되므로 같은 정렬 위치의 대체 파일로 재현했다.
+- 검증기가 최초 비공개 성공 영수증의 해시를 실행 폴더에 배타 생성한다. 출고 시 원본 보존값이 다르거나 없으면 차단한다. 동시 변경, 해시 누락·교체·덮어쓰기와 정상 재검사를 시험했다. 원본 로그 저장소 자체가 신뢰 경계다. [재시험 결과](IssueEvidence/286.md)와 실제 독립 판정을 구분한다.
+
+- Issue #286 · [evidence](IssueEvidence/286.md) · run `issue-286-20261220T104040-215f62a93731` · `selected-browser` · `FAIL` · code `1` · module `selected-browser` · cause UNKNOWN · fix pending fingerprint `399538b443ef222e76d1a03ed333a46c02af774006479192e975bd4fac7b661e` · retest pending.
+
+- Issue #286 · [evidence](IssueEvidence/286.md) · run `issue-286-20261220T104040-215f62a93731` · `app-smoke` · `NOT RUN` · code `None` · module `app-smoke` · cause UNKNOWN · fix pending fingerprint `399538b443ef222e76d1a03ed333a46c02af774006479192e975bd4fac7b661e` · retest pending.
+
+- Issue #286 · [evidence](IssueEvidence/286.md) · run `issue-286-20261220T104040-215f62a93731` · `g7-policy` · `NOT RUN` · code `None` · module `g7-policy` · cause UNKNOWN · fix pending fingerprint `399538b443ef222e76d1a03ed333a46c02af774006479192e975bd4fac7b661e` · retest pending.
+
+- Issue #286 · [evidence](IssueEvidence/286.md) · run `issue-286-20261220T104040-215f62a93731` · `g7-upgrade-policy` · `NOT RUN` · code `None` · module `g7-upgrade-policy` · cause UNKNOWN · fix pending fingerprint `399538b443ef222e76d1a03ed333a46c02af774006479192e975bd4fac7b661e` · retest pending.
+
+- Issue #286 · [evidence](IssueEvidence/286.md) · run `issue-286-20261220T104040-215f62a93731` · `oci-negative` · `NOT RUN` · code `None` · module `oci-negative` · cause UNKNOWN · fix pending fingerprint `399538b443ef222e76d1a03ed333a46c02af774006479192e975bd4fac7b661e` · retest pending.
+
+- Issue #286 · [evidence](IssueEvidence/286.md) · run `issue-286-20261220T104040-215f62a93731` · `docker-roles` · `NOT RUN` · code `None` · module `docker-roles` · cause UNKNOWN · fix pending fingerprint `399538b443ef222e76d1a03ed333a46c02af774006479192e975bd4fac7b661e` · retest pending.
+
+### LM286-SELECT-01 · 선택 브라우저 회귀 LM286-BROWSER-01
+
+- `issue-286-20261220T104040-215f62a93731`의 TC-MASTER-003/005/007에서 페이지 전체 텍스트 선택자가 버전 수 문단 두 개에 일치했다. 접근성 스냅샷의 main에는 한 개였다. 동일 문구의 전환 중 중복이 원인으로 추정되며 업무 데이터 중복은 확인되지 않았다. 테스트 격리 폴더에 당시 로그·실패 trace를 보존했다. 실행기 종료 1을 기록하고 후속 필수 5개는 NOT RUN이다.
+- 기준정보 브라우저 시험에서 활성 main의 접근 가능한 문단으로 한정했다. 첫 요소 임의 선택·재시도·시간 연장 없이 503 응답·새로고침·재분류 후 버전 수를 모두 확인한다. [재시험](IssueEvidence/286.md)에 별도 실행을 연결한다.
+
+- Issue #286 · - 2026-12-20T10:50:47+00:00 interpretation of `issue-286-20261220T104040-215f62a93731`: cause LM286-BROWSER-01, 재분류 화면의 전역 텍스트 선택자가 두 문단에 일치해 strict mode 실패; fix master.spec.ts에서 main의 접근 가능한 버전 수 문단으로 범위 제한, fingerprint 3d0451274e358af789d86c123ed2877949b7480ceeb8cecf4aa95a41104cdd99; regression TC-MASTER-003/005/007 포함 master.spec.ts 6건 두 차례 진단과 동일 high-risk 전체 재시험; retest issue-286-20261220T104555-faf7ba61ee33.
+
+- LM286-SELECT-01과 LM286-BROWSER-01의 로컬 재시험 `issue-286-20261220T104555-faf7ba61ee33`은 16/16 PASS, stale=false다. [계획·경로·최종 시험과 독립 검토 상태](IssueEvidence/286.md)를 확인한다. 중간 진단 `dev-286-189c57d26d1544a39531cffcfae67a3a`는 문서 변경으로 stale 처리됐고 동일 시험을 재실행했다. 운영 문제는 원본 도면·개인정보를 제외한 조건과 전용 회귀로 추가한다.
+- Owner가 추가 위임 없이 로컬 검증까지로 한정해 최종 독립 QA는 NOT RUN이다. 로컬에서 해결된 결함과 정식 인수 상태를 구분한다. 최종 소스에 대한 R3 판정 전에는 이번 후속 보완을 Main에 반영하지 않는다.
+
+### LM286-SELECT-01 · 0.64.4 정식 인수 재시험
+
+- 이전 보류 이후 추가 승인된 독립 QA가 선택·명령 동시 치환의 거부와 원본 수용을 재현했다. [동결 실행](IssueEvidence/286.md) `issue-286-20261220T112021-fa5448169e59`에서 필수 25건과 LM286-BROWSER-01 회귀 모두 PASS, stale=false다. 이전 실패와 NOT RUN은 원래 실행에 유지한다.
+- 출고 지침의 번호가 모호했다. 전용 출고는 작업 이슈 번호를 넣으면 VERIFY_RUN_STATUS로 거부한다. #282 전용 영수증을 새로 만들고 원래 기준 SHA와 함께 검증한다.

@@ -52,7 +52,7 @@ const tree=(version:string):ReleaseDeclaration=>({version,
 const sha=(value:string)=>createHash('sha256').update(value).digest('hex');
 export const GREENFIELD_UPGRADE_REGISTRY:UpgradeRegistry={
   releases:[zones('0.56.0'),zones('0.57.0'),zones('0.58.0'),
-    zones('0.58.1'),zones('0.59.0'),sceneJobs('0.60.0'),cpuWorker('0.61.0'),cpuWorker('0.61.1'),cpuWorker('0.62.0'),tree('0.63.0'),tree('0.63.1'),tree('0.64.0'),tree('0.64.1'),tree('0.64.2'),tree('0.64.3')],
+    zones('0.58.1'),zones('0.59.0'),sceneJobs('0.60.0'),cpuWorker('0.61.0'),cpuWorker('0.61.1'),cpuWorker('0.62.0'),tree('0.63.0'),tree('0.63.1'),tree('0.64.0'),tree('0.64.1'),tree('0.64.2'),tree('0.64.3'),tree('0.64.4')],
   edges:[{from:'0.56.0',to:'0.57.0',kind:'COMPATIBLE'},
     {from:'0.57.0',to:'0.58.0',kind:'COMPATIBLE'},
     {from:'0.58.0',to:'0.58.1',kind:'COMPATIBLE'},
@@ -78,7 +78,8 @@ export const GREENFIELD_UPGRADE_REGISTRY:UpgradeRegistry={
     {from:'0.63.1',to:'0.64.0',kind:'COMPATIBLE'},
     {from:'0.64.0',to:'0.64.1',kind:'COMPATIBLE'},
     {from:'0.64.1',to:'0.64.2',kind:'COMPATIBLE'},
-    {from:'0.64.2',to:'0.64.3',kind:'COMPATIBLE'}],
+    {from:'0.64.2',to:'0.64.3',kind:'COMPATIBLE'},
+    {from:'0.64.3',to:'0.64.4',kind:'COMPATIBLE'}],
 };
 
 function forward(from:string,to:string):boolean {

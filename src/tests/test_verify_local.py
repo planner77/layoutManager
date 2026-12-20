@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 CLI = ROOT / "src/scripts/verify_local.py"
@@ -57,6 +57,8 @@ class VerifyLocalContract(unittest.TestCase):
             ("src/scripts/g7-deploy.py", "deploy", False),
             ("src/scripts/g7-upgrade.py", "deploy", False),
             ("src/scripts/verify_local.py", "deploy", False),
+            ("src/tests/test_verify_local.py", "deploy", False),
+            ("src/vitest.config.ts", "deploy", False),
         ):
             with self.subTest(path=path):
                 risks, _ = VERIFY.infer_risks([path], [], "high-risk")
@@ -71,7 +73,9 @@ class VerifyLocalContract(unittest.TestCase):
                 expected = base | common | (scene if risk == "scene" else {"affected-browser"})
                 if ui:
                     expected.add("selected-browser")
-                if path.endswith("verify_local.py"):
+                if path.endswith("vitest.config.ts"):
+                    expected.add("affected-integration")
+                if path.endswith(("verify_local.py", "vitest.config.ts")):
                     expected.update({"cli-contract", "workflow-contract"})
                 self.assertEqual(set(cases), expected)
                 self.assertEqual(len(cases), len(plan))
@@ -156,6 +160,70 @@ class VerifyLocalContract(unittest.TestCase):
                                      "src/server/auth.ts", "src/generated/AGENTS.md"})
         self.assertEqual(VERIFY.infer_risks(paths, [], "high-risk")[0], ["auth", "deploy", "scene"])
 
+    def test_286_vitest_config_requires_real_runner_without_explicit_selection(self):
+        plan = VERIFY.manifest("high-risk", ["deploy"], ["src/vitest.config.ts"])
+        self.assertIn(["npx", "vitest", "run", "tests/unit/master-tree.test.ts"],
+                      [c["argv"] for c in plan if c["required"]])
+
+    def test_286_docs_cannot_record_unexecuted_selections(self):
+        for options in ({"selected_unit": ["tests/unit/master-tree.test.ts"]},
+                        {"selected_e2e": ["tests/e2e/master.spec.ts"]}):
+            with self.subTest(options=options), self.assertRaisesRegex(ValueError, "docs"):
+                VERIFY.manifest("docs", [], ["README.md"], **options)
+
+    def test_286_zero_exit_does_not_cover_skipped_or_unreported_files(self):
+        root, _ = self.fixture_root()
+        for runner, flag, first, second, report in (
+            ("vitest", "VERIFY_LOCAL_VITEST_REPORT", "tests/unit/a.test.ts", "tests/unit/b.test.ts",
+             {"testResults": [{"name": str(root / "src/tests/unit" / (name + ".test.ts")),
+                               "assertionResults": [{"status": status}]}
+                              for name, status in (("a", "passed"), ("b", "pending"))]}),
+            ("playwright", "PLAYWRIGHT_JSON_OUTPUT_FILE", "tests/e2e/a.spec.ts", "tests/e2e/b.spec.ts",
+             {"suites": [{"suites": [{"specs": [{"file": name + ".spec.ts",
+                         "tests": [{"results": [{"status": status}]}]}
+                         for name, status in (("a", "passed"), ("b", "skipped"))]}]}]}),
+        ):
+            def fake_process(*args, env, **kwargs):
+                if flag in env:
+                    Path(env[flag]).write_text(json.dumps(report))
+                return Mock(returncode=0, communicate=Mock(return_value=("", "")))
+
+            with (patch.object(VERIFY, "ROOT", root), patch.object(VERIFY, "SRC", root / "src"),
+                  patch.object(VERIFY, "LOGS", root / "data"),
+                  patch.object(VERIFY.subprocess, "Popen", side_effect=fake_process)):
+                for suffix, paths, expected in (("ok", [first], "PASS"), ("skip", [first, second], "FAIL"),
+                                                ("missing", [first, second.replace("/b.", "/c.")], "FAIL")):
+                    with self.subTest(runner=runner, suffix=suffix):
+                        item = VERIFY.command(["npx", runner, "run" if runner == "vitest" else "test", *paths])
+                        item["id"] = runner
+                        result = VERIFY.run_case(item, suffix, [], "a" * 64)
+                        self.assertEqual(result["status"], expected)
+
+    def test_286_index_change_can_expand_scope_without_changing_worktree_bytes(self):
+        root, _ = self.fixture_root()
+        script = root / "src/scripts/verify_local_docs.py"
+        script.write_text(
+            "import subprocess\nfrom pathlib import Path\n"
+            "p = Path('scripts/g7-upgrade.py')\n"
+            "p.write_text('staged change')\n"
+            "subprocess.run(['git', 'add', str(p)], check=True)\n"
+            "p.write_text('original')\n")
+        (script.parent / "g7-upgrade.py").write_text("original")
+        shutil.copy(CLI.with_name("verify_local_docs_review.py"), script.parent)
+        subprocess.run(["git", "add", "src"], cwd=root, check=True)
+        subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+                        "commit", "-qm", "tracked verifier and deployment script"], cwd=root, check=True)
+        base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+        (root / "README.md").write_text("docs only")
+        result = self.invoke(root, "run", "--issue", "286", "--base", base, "--profile", "docs",
+                             "--docs-review", "Fixture QA reviewed docs")
+        receipt = json.loads(result.stdout)
+        run = json.loads((root / "data/verify-local" / (receipt["run"] + ".json")).read_text())
+        self.assertEqual(run["start"]["source"]["paths"], ["README.md"])
+        self.assertIn("src/scripts/g7-upgrade.py", run["end"]["source"]["paths"])
+        self.assertTrue(all(c["status"] == "PASS" for c in run["cases"] if c["required"]))
+        self.assertEqual((result.returncode, run["status"], run["stale"]), (1, "FAIL", True))
+
     def test_286_plan_run_selection_and_order(self):
         root, base = self.fixture_root()
         unit, e2e = "tests/unit/view.test.ts", "tests/e2e/view.spec.ts"
@@ -177,6 +245,7 @@ class VerifyLocalContract(unittest.TestCase):
                     if mode == "plan":
                         plan = json.loads(output.getvalue())
         actual = append.call_args.args[1]
+        self.assertEqual(plan["selection_reason"], actual.get("selection_reason"))
         self.assertEqual(plan["selected_tests"], {"unit": [unit], "e2e": [e2e]})
         for side in ("start", "end"):
             self.assertEqual(plan["selected_tests"], actual[side]["selected_tests"])

@@ -299,16 +299,26 @@ def load_build(value: str, *, check_graphs: bool = True,
 
 def verify_run(value: str, state: dict, recovery_input: str | None = None) -> tuple[dict, str]:
     file = recovery.private_file(value, 4 * 1024 * 1024)
-    run = json.loads(file.read_text())
+    raw = file.read_bytes()
+    run = json.loads(raw)
     need(type(run) is dict and run.get('issue') == '282' and run.get('status') == 'PASS'
-         and run.get('stale') is False and run.get('start', {}).get('profile') == 'release',
+         and run.get('stale') is False
+         and run.get('start', {}).get('profile') == run.get('end', {}).get('profile') == 'release',
          'VERIFY_RUN_STATUS')
     first = run.get('start', {}).get('source', {})
     last = run.get('end', {}).get('source', {})
-    current = verify_local.source_state(first.get('base', ''))
+    run_id = run.get('id')
+    need(type(run_id) is str and re.fullmatch(r'issue-282-[0-9]{8}T[0-9]{6}-[0-9a-f]{12}', run_id)
+         and file.name == run_id + '.json', 'VERIFY_RUN_ID')
+    # Anchor selection to the separately supplied preflight base, never the receipt alone.
+    base = state.get('verifyBase')
+    need(type(base) is str and HEX40.fullmatch(base) and base != state['commit']
+         and first.get('base') == last.get('base') == base, 'VERIFY_RUN_SOURCE')
+    current = verify_local.source_state(base)
     inferred, _ = verify_local.infer_risks(current['paths'], [], 'release')
     declared_risks = run.get('start', {}).get('risks')
-    need(type(declared_risks) is list and set(inferred) <= set(declared_risks),
+    need(type(declared_risks) is list and declared_risks == run['end'].get('risks')
+         and set(inferred) <= set(declared_risks),
          'VERIFY_RISK_DOWNGRADED')
     clock_mode = run.get('start', {}).get('synthetic_auth_clock')
     need(clock_mode in ('native', 'monotonic')
@@ -334,7 +344,8 @@ def verify_run(value: str, state: dict, recovery_input: str | None = None) -> tu
                                            recovery_input=recovery_input,
                                            synthetic_auth_clock=clock_mode)
     expected = {case['id']: case for case in expected_cases if case.get('required')}
-    for field, want in (('head', state['commit']), ('tree', state['tree']),
+    for field, want in (('base', current['base']), ('paths', current['paths']),
+                        ('head', state['commit']), ('tree', state['tree']),
                         ('fingerprint', current['fingerprint'])):
         need(first.get(field) == last.get(field) == want, 'VERIFY_RUN_SOURCE')
     need(first.get('dirty') is False and last.get('dirty') is False, 'VERIFY_RUN_DIRTY')
@@ -361,15 +372,21 @@ def verify_run(value: str, state: dict, recovery_input: str | None = None) -> tu
             need(case.get('status') == 'PASS' and case.get('exit_code') == 0
                  and type(case.get('log')) is str
                  and HEX64.fullmatch(case.get('logSha256', '')), 'VERIFY_REQUIRED_CASE')
+            need(re.fullmatch(r'[a-z0-9-]+', case['id'])
+                 and case['log'] == f"data/verify-local/{run_id}/{case['id']}.log", 'VERIFY_LOG_PATH')
             log = ROOT / case['log']
-            need(log.is_file() and not log.is_symlink()
-                 and log.resolve().is_relative_to((ROOT / 'data/verify-local').resolve())
+            need(log.is_file() and log.resolve() == log and log.stat().st_nlink == 1
                  and log.stat().st_size <= 64 * 1024 * 1024
                  and file_sha(log) == case['logSha256'], 'VERIFY_LOG_BYTES')
     need(required <= seen, 'VERIFY_CASE_MISSING')
     need([case['id'] for case in cases if case['id'] in required] == list(expected),
          'VERIFY_CASE_DOWNGRADED')
-    return run, file_sha(file)
+    digest = sha(raw)
+    original = ROOT / 'data/verify-local' / run_id / 'receipt.sha256'
+    need(original.is_file() and original.resolve() == original and original.stat().st_nlink == 1
+         and original.stat().st_size == 64 and original.read_bytes() == digest.encode('ascii'),
+         'VERIFY_RUN_DIGEST')
+    return run, digest
 
 
 def ghcr_token() -> str:
@@ -385,9 +402,10 @@ def allowed_tags(release_refs: dict) -> set[str]:
 
 
 def preflight(build_path: str, recovery_input: str, verify_path: str,
-              output: str, *, client_factory=None, package_check=None,
+              output: str, *, base: str, client_factory=None, package_check=None,
               compat_check=None) -> dict:
-    state = source_state(online=True)
+    need(type(base) is str and HEX40.fullmatch(base), 'VERIFY_RUN_SOURCE')
+    state = {**source_state(online=True), 'verifyBase': base}
     need(state['clean'] and state['originMatches'] and state['originMainMatches'],
          'SOURCE_NOT_CURRENT_MAIN')
     record, build_file, graphs = load_build(build_path)
@@ -439,7 +457,7 @@ def preflight(build_path: str, recovery_input: str, verify_path: str,
     dest = fresh_private_dir(output)
     private_json(dest / 'preflight.json', body)
     return {'state': 'REVIEWABLE_PREFLIGHT', 'planSha256': body['planSha256'],
-            'sourceCommit': state['commit'], 'sourceTree': state['tree'],
+            'sourceCommit': state['commit'], 'sourceTree': state['tree'], 'verifyBase': base,
             'version': state['version'], 'refs': release_refs,
             'roleDigests': {role: body['roles'][role]['topDescriptor']['digest'] for role in ROLES},
             'baseline': previous, 'verifyRunSha256': run_sha,
@@ -470,6 +488,7 @@ def checked_preflight(value: str, graph_root: Path | None = None) -> tuple[dict,
     need(record['sourceCommit'] == state['commit'] and record['sourceTree'] == state['tree']
          and record['version'] == state['version'] and record['cleanAtBuild'] is True
          and file_sha(build_file) == plan['buildRecordSha256'], 'PREFLIGHT_BUILD_DRIFT')
+    state['verifyBase'] = plan['source'].get('verifyBase')
     _, run_sha = verify_run(paths['verifyRun'], state, paths['recoveryInput'])
     need(run_sha == plan['verifyRunSha256'], 'PREFLIGHT_VERIFY_DRIFT')
     proof = recovery.input_paths(paths['recoveryInput'])
@@ -681,6 +700,7 @@ def main() -> int:
     parser.add_argument('--build-record')
     parser.add_argument('--recovery-input')
     parser.add_argument('--verify-run')
+    parser.add_argument('--base', help='preflight: original 40-character verification base SHA')
     parser.add_argument('--credential-file')
     parser.add_argument('--owner-record')
     parser.add_argument('--preflight-record')
@@ -694,10 +714,10 @@ def main() -> int:
             need(args.output_dir is not None, 'OUTPUT_REQUIRED')
             print(json.dumps(build(args.output_dir), sort_keys=True))
         elif args.action == 'preflight':
-            need(all((args.output_dir, args.build_record, args.recovery_input, args.verify_run)),
+            need(all((args.output_dir, args.build_record, args.recovery_input, args.verify_run, args.base)),
                  'PREFLIGHT_ARGUMENTS')
             print(json.dumps(preflight(args.build_record, args.recovery_input,
-                                       args.verify_run, args.output_dir), sort_keys=True))
+                                       args.verify_run, args.output_dir, base=args.base), sort_keys=True))
         elif args.action in ('candidate', 'final'):
             need(args.preflight_record and args.owner_record, 'PUBLISH_ARGUMENTS')
             print(json.dumps(publish_stage(args.action, args.preflight_record,

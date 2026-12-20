@@ -1,3 +1,9 @@
+## 0.64.4 출고 범위 · 2026-12-20
+
+Owner가 정식 출고와 App latest 이동을 요청했다. 앞으로도 변경의 성격에 맞춰 버전을 결정한다. 이번 호환 수정은 PATCH다. 게시 시점의 정확한 Main SHA, 버전, 세 역할의 digest와 출고 계획에 결합한 GO를 확인한다. 기존 0.64.3 App digest를 출고 전 기준으로 유지한다.
+
+정식 COMPLETE와 세 역할의 원격 대조를 마친 뒤에만 출고 잠금 안에서 승인된 App manifest를 latest에 한 번 반영한다. 전후의 0.61.0 기준, 0.64.3 세 역할, 신규 버전 태그와 latest를 재조회하고 의도와 결과를 기록한다. 충돌이나 불확실한 응답이 있으면 중단하고 읽기 전용으로 대조한다. Git 태그와 운영 배포는 포함하지 않는다. 게시 후 기준은 [검증 기록](IssueEvidence/286.md)을 따른다.
+
 ## 0.64.3 한정 Owner 결정 · 2026-12-20 · 적용 완료
 
 [정식 게시·전환 결과](IssueEvidence/286.md)에 따라 latest를 0.64.3 App에 고정했다. 아래 일회 예외는 소진됐다. 기존 버전 태그를 보존하며 후속 출고에서 latest의 재이동 권한을 승계하지 않는다.
@@ -37,6 +43,8 @@ R282-4: 3-role 게시가 비원자적임을 명시한다. durable attempt journa
 ## #281 / #283 증거 결합
 
 현재 `verify_local.py`의 release `external-baseline-upgrade`는 hardcoded 필수 NOT RUN이다. 이를 단순 제거하거나 caller가 제출한 PASS JSON으로 치환하지 않는다. #283 verifier를 실제 호출해 strict receipt schema/source provenance, sealed archive 실제 bytes/hash, private snapshot→fresh owned restore 결과와 G7/schema/CAD/Scene identity 및 image compatibility를 독립 재검증한다. input recovery receipt는 같은 검토된 recovery 구현 fingerprint에 결합하고, 과거 운영 image source가 release source와 다름은 의도된 baseline 차이로 분리한다.
+
+[#286 증거 재검사](Issue286.md)에서 사전 검사는 별도 입력한 최초 SHA를 계획의 `source.verifyBase`에 포함한다. 이후 재검사도 이 값을 기준으로 변경 범위를 다시 계산한다. `--verify-run`은 원래 실행 ID의 JSON이며 필수 로그는 해당 실행 디렉터리의 검사 ID별 파일이다. [명령과 오류 조치](Operation.md)를 참조한다. 비공개 검증 성공 시 실행 로그 옆에 영수증 전체의 SHA256을 한 번만 작성한다. 사전 검사와 재검사에서 원본 해시가 다르거나 없으면 중단한다. 신뢰할 수 있는 로컬 실행 기록을 전제로 하며 로컬 파일 전체를 교체할 수 있는 주체의 신원을 증명하지 않는다.
 
 #281 **현재 release 실행**은 exact release SHA/tree와 검증 코드/시나리오 fingerprint에 결합하며 필수 case 집합·exit/status·artifact SHA·pre/post source 불변을 검사한다. 이전 소스의 PASS를 새 release 검사로 승계하지 않는다. recovery capture는 이전 baseline이지만 release 후보의 upgrade/compatibility 시험은 현재 후보의 정확 3-role digest로 수행한다. 동일 schema 호환 edge도 등록 registry와 실제 clone startup/검사를 통과해야 하며 recovery만으로 upgrade 시험을 생략하지 않는다. 누락·tamper·경로 탈출·source mismatch·현재 필요한 NOT RUN은 release 차단이다.
 

@@ -73,6 +73,8 @@ class WorkflowDocs(unittest.TestCase):
 class ContextAndRouting(unittest.TestCase):
     def test_286_route_and_independent_review(self):
         for path, risk in ((".codex/config.toml", "R3"),
+                           ("src/tests/test_verify_local.py", "R3"), ("src/vitest.config.ts", "R3"),
+                           ("src/tests/test_release_local.py", "R3"),
                            ("src/features/cad-viewer/viewer.tsx", "R2"),
                            ("src/features/cad-list/scene-build-status.tsx", "R2"),
                            ("src/domain/scene-payload.ts", "R2"),

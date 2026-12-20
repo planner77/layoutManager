@@ -12,6 +12,10 @@
 
 [자동 판정표와 명령 예시](Issue286.md)를 따른다. Viewer 본체·목록 상태·Scene payload는 scene, G7 배포와 업그레이드는 deploy다. UI는 위험별 고정 시험과 별도로 `--unit`과 `--e2e`가 모두 필요하다. 누락된 인자는 필수 `affected-review`의 `missing`에서 확인한다. 다른 기술 위험과 검토 등급은 필요한 만큼 올린다. [기준선과 재시험](IssueEvidence/286.md)
 
+출고 증거는 [사전 검사](Issue282.md)의 별도 기준 SHA 및 `data/verify-local/<실행 ID>/<검사 ID>.log`에 결합한다. Vitest 설정 변경에서 단위 시험을 따로 고르지 않으면 트리 단위 시험으로 JSON 보고서 생성을 검증한다.
+
+검증 중에는 Git 인덱스도 동결한다. 실행 전후 `source` 전체를 대조하므로 파일 내용의 fingerprint가 같아도 경로 집합이 달라지면 stale이다. docs에 실행할 수 없는 시험 인자를 주면 계획을 거절한다. 직접 지정한 Vitest·Playwright 파일에서 실제 통과가 확인되지 않으면 [파일별 확인 절차](Issue286.md)를 따른다.
+
 `src/scripts/` 아래 단일 CLI와 package script를 둔다. 예시 계약은 `npm run verify:local -- --issue 281 --profile standard --base <sha>`이며 구현의 최종 help와 Operation에 정확한 옵션을 기록한다. 프로파일은 docs/standard/high-risk/release, plan 모드는 실행할 ID/명령/선정 사유/필수 여부를 표시한다. 회귀 조회는 Issue 번호/모듈/오류 코드로 IssueEvidence와 FailureLedger를 검색하며 shell 문자열 실행을 사용하지 않는다.
 
 변경 집합은 base→HEAD 커밋 차이, staged/unstaged 및 untracked 소스를 합친다. 삭제·rename도 포함한다. 누락/잘못된 base와 읽기 오류는 fail closed. 사용자가 추가한 risk는 합집합이며 자동 감지 위험을 제거할 수 없다. 코드 변경에 docs를 지정하면 거부한다. DB/auth/Scene/Worker/storage/deploy/OCI 경로는 고위험을 강제한다. unknown source는 standard 이상 및 명시적 검토 대상으로 남긴다. `--skip`으로 필수 게이트를 우회하지 않는다. 관련 없는 시나리오만 선정 근거를 가진 SKIP이다.

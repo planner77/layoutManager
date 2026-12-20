@@ -1,3 +1,11 @@
+## 0.64.4 로컬 운영 전환 방안
+
+현재 0.64.3 서비스를 유지한다. 새 버전 게시만으로 운영 컨테이너나 데이터를 바꾸지 않는다. 실제 전환은 별도 승인 후 다음 순서로 진행한다.
+
+1. [출고 기록](IssueEvidence/286.md)의 정식 App·Migrator·CPU Worker 세 digest를 원격과 대조하고 모두 정확한 digest로 고정한다. latest는 운영 설정에 쓰지 않는다. 현행 설정을 별도로 보존하고 새 환경 파일에 아래 18300 포트와 두 origin을 함께 적용한다.
+2. 쓰기 중단과 모든 writer 확인 후 [복구 절차](Issue283.md)에 따라 동일 시점 DB·CAD·Scene·G7·설정·이미지를 암호화해 보존한다. 격리된 새 볼륨에서 DB 무결성·FK·파일 해시와 0.64.3 → 0.64.4 단일 호환 단계를 확인한다. 스키마 변경이 요구되면 중단한다.
+3. 기존 writer를 중지한 상태에서 복원본만 연결한다. 단일 App과 Worker의 상태, Windows에서 health·로그인·목록·도면 열기와 Scene 상태를 확인한 뒤 쓰기를 재개한다. 전환 실패 시 새 writer를 중지하고 원래 digest와 보존한 원본 볼륨 조합으로 복귀한다. 새 쓰기가 있었다면 양쪽을 보존하고 데이터 조정 승인을 받는다. 다운그레이드나 덮어쓰기를 실행하지 않는다.
+
 ## 로컬 운영 · 0.64.3 · 2026-12-20
 
 이 PC의 Windows 호스트에서는 [도면 목록](http://localhost:18300/)과 [로그인](http://localhost:18300/g7-runtime)을 사용한다. 8300은 최초 출고 시점의 주소다. Windows에서 TCP 8299~8398이 제외 범위에 들어 접속 포트를 18300으로 변경했다. 이 설정은 해당 PC에만 적용한다.
@@ -89,7 +97,9 @@ Git archive와 출고 로그를 접근 제한된 작업 폴더에 둔다. #201�
 
 정확 source를 동결한 뒤 로컬 검증기를 `--profile release --recovery-input <private283proof> --private-run-dir <absolute-ignored-data-directory>`로 실행한다. `--base`에는 실제 분석 기준 SHA를, `--issue`에는 해당 Issue를 지정한다. 변경 영향에 따라 `--risk db --risk auth --risk scene --risk worker` 등을 추가한다. 이 모드는 실제 실행 로그와 hash가 있는 private JSON을 만들고 tracked MD는 쓰지 않는다. 공개 요약은 게시 source와 혼동하지 않도록 후속 문서 기록으로 분리한다.
 
-`preflight --build-record <build.json> --verify-run <private-run.json> --recovery-input <private283proof> --output-dir <fresh-private-directory>`는 현재 source의 필수 시험/로그, 원래 봉인 archive의 실제 복원, 현재 후보의 등록 G7 호환 edge·업무/파일 보존·App/Worker 실행, package 연결/visibility와 실제 baseline/신규 ref 부재를 검증한다. 이전 PASS JSON이나 caller status를 새 실행으로 승계하지 않는다. 필요한 token은 로컬 비밀 저장소에서 해당 게시 프로세스의 `RELEASE282_GHCR_TOKEN` 환경으로만 전달한다. 명령 인자·로그·앱/빌드 환경에 값이 들어가서는 안 된다.
+출고 사전 검사에는 검증 시작 전에 별도 기록한 40자리 기준 SHA를 `--base "$base"`로 전달한다. 후보 HEAD나 영수증에서 역으로 가져온 값으로 대체하지 않는다. 검증기가 생성한 파일명과 실행별 로그 디렉터리를 유지한다. `VERIFY_RUN_SOURCE`면 최초 기준과 변경 경로를, `VERIFY_RUN_ID` 또는 `VERIFY_LOG_PATH`면 원래 파일명과 실행별 로그 위치를 확인한다. 출처가 불분명하면 전체 검증을 다시 수행한다. 이전 사전 검사에 기준 SHA가 없으면 새 사전 검사가 필요하다. 실행별 로그의 `receipt.sha256`은 비공개 출고 영수증 원본 전체를 대조하는 값이다. `VERIFY_RUN_DIGEST`가 나오면 JSON을 재저장하거나 해시 파일을 다시 만들어 맞추지 않는다. 원래 실행 디렉터리와 원본 파일을 확인하고 증거가 불완전하면 새 release 검증을 수행한다.
+
+`preflight --base "$base" --build-record <build.json> --verify-run <private-run.json> --recovery-input <private283proof> --output-dir <fresh-private-directory>`는 현재 source의 필수 시험/로그, 원래 봉인 archive의 실제 복원, 현재 후보의 등록 G7 호환 edge·업무/파일 보존·App/Worker 실행, package 연결/visibility와 실제 baseline/신규 ref 부재를 검증한다. 이전 PASS JSON이나 caller status를 새 실행으로 승계하지 않는다. 필요한 token은 로컬 비밀 저장소에서 해당 게시 프로세스의 `RELEASE282_GHCR_TOKEN` 환경으로만 전달한다. 명령 인자·로그·앱/빌드 환경에 값이 들어가서는 안 된다.
 
 이 검증 후 정확 version/source SHA/세 OCI digest/candidate·final refs/baseline/증거 hash를 Owner에게 제시한다. 실제 대화의 승인을 Root가 private audit record로 기록한다. 필드는 `format=RELEASE282-OWNER-GO-V1`, `conversationRef`, 실제 `recordedBy`, `verbatimOwnerReply`, `presentedPlanSha256`, `sourceCommit`, `version`, `roleDigests`, `candidateRefs`, `finalRefs`다. 이는 운영자가 기록한 실제 대화 추적이며 암호학적 신원·서명 증명으로 표시하지 않는다. 일반 준비 요청·자작 approved flag·checksum은 출고 GO가 아니다.
 
@@ -111,6 +121,8 @@ python3 src/scripts/verify_local.py plan "${args[@]}"
 # deploy, 두 G7 정책, affected-browser, oci-negative, docker-roles 및 필수 누락 없음 확인 후
 python3 src/scripts/verify_local.py run "${args[@]}" --failure-summary
 ```
+
+지정 시험의 파일별 결과는 실행별 임시 JSON으로 대조한 뒤 정리한다. 종료값 0과 함께 `no passing test reported for`가 보이면 해당 파일의 SKIP·필터·보고서 생성을 점검한다. [결과별 조치](Issue286.md)를 따라 검증 중 바뀐 경로까지 확인하고 같은 base로 다시 실행한다.
 
 계획 종료값 0이어도 `missing`이 있으면 실행 준비를 보완한다. 이 명령은 개발용 검사만 수행한다.
 

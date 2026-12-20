@@ -331,11 +331,16 @@ test("TC-MASTER-003/005/007: three-version current history survives inactive mas
   await expect(
     page.getByRole("heading", { name: "미분류 층 재분류" }),
   ).toBeVisible();
-  await expect(page.getByText("총 3개 버전")).toBeVisible();
+  // A hidden route can retain the same text during navigation.
+  const versionCount = page
+    .getByRole("main")
+    .getByRole("paragraph")
+    .filter({ hasText: "총 3개 버전" });
+  await expect(versionCount).toBeVisible();
   await page.unroute("**/api/masters?active=true");
   await page.reload();
   await expect(reclassifyAlert).toHaveCount(0);
-  await expect(page.getByText("총 3개 버전")).toBeVisible();
+  await expect(versionCount).toBeVisible();
   await expect(
     page.getByRole("row").filter({ hasText: "legacy-v2.dxf" }),
   ).toContainText("Current");
@@ -376,7 +381,7 @@ test("TC-MASTER-003/005/007: three-version current history survives inactive mas
   await expect(
     page.getByText("운영 E2E / 실제품 / [법인] 실사업장"),
   ).toBeVisible();
-  await expect(page.getByText("총 3개 버전")).toBeVisible();
+  await expect(versionCount).toBeVisible();
   await expect(
     page.getByRole("row").filter({ hasText: "legacy-v3.dxf" }),
   ).toContainText("Current");

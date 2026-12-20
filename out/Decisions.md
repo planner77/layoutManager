@@ -10,6 +10,8 @@
 
 [Issue201](Issue201.md)의 시작/종료 explicit selected_tests 및 bounded readback 재검증을 채택한다. #201 필수 선택 시험의 정확 출고 검증을 위한 최소 계약 수정이며 source/gate 완화는 금지한다.
 
+[#286 후속 검증](Issue286.md)에서는 실행기의 성공 종료만으로 선택 파일별 실행을 보장할 수 없어 파일별 통과를 확인한다. 검증 중 변경 경로가 달라져도 기존 계획을 재사용하지 않는다.
+
 ## ADR-T201-09~10 보완 (2026-11-13)
 
 기존 임시 외곽선 기능 보존·Session epoch 즉시 폐기, root가 소유한 격리 clone에 한정된 exact registered Tree migration 검증을 승인한다. 좁은 예외와 음성 TC는 [Issue201](Issue201.md) 보완절이 정본이며 운영 변경·게시 GO가 아니다.

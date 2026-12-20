@@ -1,6 +1,6 @@
 # CAD Layout Manager
 
-이 PC의 Windows 브라우저에서 [도면 목록](http://localhost:18300/) 또는 [로그인](http://localhost:18300/g7-runtime)을 여세요. 로컬 운영 버전은 0.64.3입니다. `latest`는 0.64.3 App을 가리킵니다. [출고 및 로컬 운영 확인](out/IssueEvidence/286.md)에서 실제 게시·배포 상태와 이미지 기준을 확인하세요.
+이 PC의 Windows 브라우저에서 [도면 목록](http://localhost:18300/) 또는 [로그인](http://localhost:18300/g7-runtime)을 여세요. 소스 버전은 0.64.4이며 현재 로컬 운영 버전은 0.64.3입니다. [로컬 전환 절차](out/Operation.md)와 [출고 및 로컬 운영 확인](out/IssueEvidence/286.md)에서 실제 게시·배포 상태와 이미지 기준을 확인하세요.
 
 공장·설비 DXF/DWG 도면을 등록하고 Location별로 검색·버전 관리하는 내부 웹 뷰어입니다. DXF는 dxf-viewer와 three-dxf-viewer를 지원합니다. DWG는 libredwg-web으로 지원 범위의 엔티티를 표시합니다. Viewer·지원 형식·권한의 구체 경계는 [요구사항](out/Requirements.md)과 [구조](out/Architecture.md)를 확인하세요.
 
@@ -26,7 +26,7 @@ npm --prefix src run dev
 
 ## 검증과 운영
 
-- [경로별 위험과 로컬 시험 예시](out/Issue286.md)에서 UI 시험 지정, 계획 확인과 실패 시 조치 방법을 확인하세요.
+- [경로별 위험과 로컬 시험 예시](out/Issue286.md)에서 UI 시험 지정, 계획과 실제 파일별 통과 결과 대조, 실패 시 조치 방법을 확인하세요.
 - [로컬 검증 안내](out/Issue281.md)에서 필수 프로파일과 이슈별 증거 형식을 확인하세요. 신규 작업은 [#279](https://github.com/planner77/layoutManager/issues/279)의 로컬 검증·PR 0·GitHub Actions 0 정책을 따릅니다.
 - [수동 3-role 출고](out/Issue282.md)는 검증된 정확 소스와 세 이미지 digest에 대한 Owner GO를 요구합니다. [복구점·격리 복원](out/Issue283.md)은 출고 준비 및 실제 배포·복구를 판단할 때 확인합니다.
 - 0.63.0 통합 트리의 설계와 마이그레이션·출고 진행은 [#201 설계](out/Issue201.md)와 [검증 기록](out/IssueEvidence/201.md)에서 확인합니다.

@@ -4,6 +4,8 @@
 
 **2026-12-20 인수·Main 반영·이슈 종료 완료** · 구현 기준은 0.64.2의 `fb24285`, 반영 커밋은 [1f6ac18](https://github.com/planner77/layoutManager/commit/1f6ac186836a764cb03540dceec45162620b248c)이다. 선택기는 아래 위험을 자동으로 합산한다. [실행 증거와 독립 검토](IssueEvidence/286.md)에서 AC1~3과 TC-286-01~07의 통과 근거를 확인한다. [#287 배포 CLI](https://github.com/planner77/layoutManager/issues/287)와 [#289 Viewer](https://github.com/planner77/layoutManager/issues/289)는 독립적으로 착수할 수 있다.
 
+**0.64.4 패치** · 최초 인수 이후의 기준은 `b97e68b`다. 변경 경로가 검증 중 바뀌거나 지정 파일이 실제 실행되지 않는 경우를 추가로 차단한다. 기존 Main 반영과 이번 실행은 [검증 기록](IssueEvidence/286.md)에서 구분한다.
+
 ## 지금 사용할 절차
 
 프로젝트 루트에서 실행한다. `base`는 작업 시작 직전의 실제 커밋이다. 이미 커밋한 작업은 첫 변경의 부모 SHA를 사용한다. 변경 후의 HEAD를 새 기준으로 잡으면 앞선 커밋이 빠진다. 아래 예시는 Bash용이다. 준비 환경은 [운영 가이드](Operation.md)의 로컬 실행 예시를 따른다.
@@ -76,6 +78,8 @@ python3 src/scripts/verify_local.py run "${args[@]}" --failure-summary
 | `src/scripts/g7-upgrade.py` | R1 · 기본 6개 | deploy · R3 · high-risk | 기본 + 공통 고위험 + 배포 |
 | `src/viewers/core/source.ts`, `src/server/scene/scene-repository.ts` 각각 | R2 · standard 거부 | 기존 scene · R2 · high-risk 유지 | 기본 + 공통 고위험 + Scene |
 | 일반 표시 전용 `src/features/**` UI | R1 · 기본 6개인 예가 있음 | 다른 위험이 없으면 R1 · standard | 기본 + UI |
+| `src/scripts/verify_local.py`, `src/tests/test_verify_local.py`, `src/vitest.config.ts` 각각 | 시험과 설정만 변경하면 R1 가능 | deploy · R3 · high-risk | 기본 + 공통 고위험 + 배포 + cli-contract + workflow-contract. Vitest 설정 변경은 단위 미지정 시 master-tree 단위 시험으로 실행기 확인 |
+| `src/tests/test_release_local.py`, `src/tests/test_release_local_oci.py` 각각 | R1 가능 | deploy · R3 · high-risk | 기본 + 공통 고위험 + 배포 + release-local-contract |
 | 일반 안내 Markdown만 | docs 사용 가능 | R0 · docs | docs-links, docs-policy-review |
 
 | 묶음 | 필수 ID와 적용 조건 |
@@ -94,6 +98,13 @@ python3 src/scripts/verify_local.py run "${args[@]}" --failure-summary
 - `features` 아래 UI 여부가 불명확한 모듈도 두 옵션이 필요하다. 현재 단위만 허용한 예외는 트리 계산 모듈 `src/features/master/master-tree.ts`다. UI 효과가 생기면 예외에서 제거한다. `components`와 API 외 `app` 화면도 위험과 무관하게 두 옵션을 요구한다.
 - `affected-review`에 `missing="--unit, --e2e"`가 보이면 둘 다 추가한다. 하나만 표시되면 해당 옵션만 추가한다. `--unit`은 `tests/unit/` 또는 `tests/integration/`의 `.test.ts`, `--e2e`는 `tests/e2e/`의 `.spec.ts`를 사용한다. 존재하지 않는 경로, 중복, 링크는 거절한다. 기본 Playwright가 제외하는 `master-migration.spec.ts`는 `--risk db`의 전용 검사로 실행하고 UI용 파일은 따로 고른다. 실제 변경을 다루는지는 검토자가 확인한다.
 - `selection_reason`에서 경로와 추가 위험을 대조한다. plan과 run JSON의 `selected_tests`(run은 start/end)와 순서대로 나열한 `id`, `argv`, `cwd`, `required`, `why`가 같아야 한다. `docker-roles` 뒤에 의존 OCI 시험이 온다. 검증기 자체는 R3로 두 계약 검사를 실행한다. 출고 재검사는 위험·선택 경로·명령뿐 아니라 필수 순서와 선정 근거도 다시 대조한다.
+
+### 지정한 시험이 실제로 실행됐는지 확인하기
+
+- `docs`는 `--unit`과 `--e2e`를 받지 않는다. 안내 문서만 바꿨으면 시험 인자를 빼고 `--docs-review`에 검토자와 결론을 적는다. 시험도 실행하려면 해당 위험에 맞춰 standard 이상으로 계획한다.
+- 파일을 지정해 직접 실행하는 Vitest와 Playwright 검사는 종료값이 0이어도 **각 파일에서 하나 이상 실제 통과한 시험**이 있어야 한다. `no passing test reported for …`가 나오면 표시된 파일의 전체 SKIP, 실행 필터, 결과 파일 생성 여부를 확인한다. 일부 시험만 건너뛰었다면 해당 AC를 실제로 검증했는지 로그와 별도로 대조한다.
+- `plan`과 실행 JSON의 `selection_reason`을 대조한다. 작업 파일이 같아도 인덱스 변경으로 `source.paths`에 경로가 추가·삭제되면 stale이다. 스테이징과 작업 파일을 확인한 다음 최초 base로 다시 계획한다. 출고 검증도 base·경로, 양 끝의 프로파일·위험과 선택 시험을 재확인한다.
+- 출고 사전 검사에서 `release_local.py preflight --base "$base"`에 최초 40자리 SHA를 별도로 제공한다. 기존 인자와 [실행 절차](Operation.md)를 함께 확인한다. 파일명은 `<실행 ID>.json`을 유지한다. 다른 실행이나 다른 검사 로그는 해시가 맞아도 사용할 수 없다. 시험 경로와 명령을 함께 바꾸는 경우까지 차단하도록 비공개 출고 영수증 전체를 실행 폴더의 `receipt.sha256`과 대조한다. 원본이 없으면 새 검증이 필요하다.
 
 | 관찰 | 조치 |
 |---|---|

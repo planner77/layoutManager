@@ -6,6 +6,8 @@
 
 [공통 선택기](Issue286.md)의 `infer_risks`를 라우터와 Task Context에서 함께 사용한다. 일반 UI는 R1, Viewer 본체·Scene 목록 상태·payload는 R2, G7 배포 도구와 검증기는 R3다. 수동 하향은 적용되지 않는다. R2/R3에서 검토자가 없거나 single이면 BLOCKED이며 낮은 등급 또는 프로파일의 Task Context를 거부한다. 추가 기술 위험은 [작업 가이드](CodexWorkflow.md)에 따라 라우터에도 신고한다.
 
+검증기 시험, 출고 검증 시험과 `src/vitest.config.ts` 단독 변경도 공통 분류에서 deploy로 판정한다. 라우터와 Task Context의 하한은 R3이다. 실제 인수 시 독립 검토자의 대상 소스와 판정 근거를 확인한다.
+
 ## ADR-284 — 계측 후 승인형 전환
 
 검증 CLI와 그 증거에 영향을 주는 이 활성화 작업은 R3로 분류하고 기존 설계·구현·독립 QA·인수 순서를 적용한다. Owner가 비교 판정 후 승인한 기본 라우팅은 R0/R1의 root 통합과 R2/R3의 필수 독립 QA를 적용한다. 작업별 되돌리기는 `--legacy-sequence`, 저장소 전체 되돌리기는 활성화 변경에 대한 별도 검증과 revert를 사용한다. [워크플로 가이드](CodexWorkflow.md), [승인과 실행 증거](IssueEvidence/284.md), [#281 검증](Issue281.md), [#282 출고](Issue282.md), [#283 복구](Issue283.md).

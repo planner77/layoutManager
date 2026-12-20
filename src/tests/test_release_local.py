@@ -121,6 +121,14 @@ class ReleaseCompatPlanTests(unittest.TestCase):
                                source_version='0.64.2', candidate_version='0.64.3',
                                schema_id=compat.TREE_SCHEMA, positive=steps == ['COMPATIBLE'])
 
+    def test_0644_accepts_exactly_one_compatible_step_from_0643(self):
+        for steps in (['COMPATIBLE'], ['COMPATIBLE'] * 2, ['MIGRATION']):
+            with self.subTest(steps=steps):
+                self.run_proof({'state': 'UPGRADE_COMPATIBLE', 'from': '0.64.3', 'to': '0.64.4',
+                                'steps': steps, 'requiresApproval': False},
+                               source_version='0.64.3', candidate_version='0.64.4',
+                               schema_id=compat.TREE_SCHEMA, positive=steps == ['COMPATIBLE'])
+
     def test_direct_tree_schema_patch_requires_exact_baseline_and_edge(self):
         plan = {'state': 'UPGRADE_COMPATIBLE', 'from': '0.63.0', 'to': '0.63.1',
                 'steps': ['COMPATIBLE'], 'requiresApproval': False}
@@ -178,7 +186,7 @@ class ReleaseTreeCompatTests(unittest.TestCase):
                  'files': copy.deepcopy(before['files'])}
         steps = {'0.61.0': ['COMPATIBLE', 'COMPATIBLE', 'MIGRATION'],
                  '0.61.1': ['COMPATIBLE', 'MIGRATION'], '0.62.0': ['MIGRATION']}[from_version]
-        steps = [*steps, *(['COMPATIBLE'] * ('0.63.0', '0.63.1', '0.64.0', '0.64.1', '0.64.2', '0.64.3').index(to_version))]
+        steps = [*steps, *(['COMPATIBLE'] * ('0.63.0', '0.63.1', '0.64.0', '0.64.1', '0.64.2', '0.64.3', '0.64.4').index(to_version))]
         plan = {'state': 'UPGRADE_MIGRATION_REQUIRED', 'from': from_version, 'to': to_version,
                 'steps': steps, 'requiresApproval': True, 'planId': 'e' * 64}
         return record, proof, before, after, histories, plan, {'migrationChecksum': checksum, 'steps': steps}
@@ -213,7 +221,7 @@ class ReleaseTreeCompatTests(unittest.TestCase):
 
     def test_exact_registered_migration_from_three_prior_releases(self):
         for source in ('0.61.0', '0.61.1', '0.62.0'):
-            for target in ('0.63.0', '0.63.1', '0.64.0', '0.64.1', '0.64.2', '0.64.3'):
+            for target in ('0.63.0', '0.63.1', '0.64.0', '0.64.1', '0.64.2', '0.64.3', '0.64.4'):
                 with self.subTest(source=source, target=target):
                     self.assertEqual(self.prove(self.fixture(source, target)), 2)
 
@@ -334,7 +342,44 @@ class ReleaseTreeCompatTests(unittest.TestCase):
                     compat.tree_contract(record, '0.62.0')
 
 
+RUN_ID = 'issue-282-20261220T101345-123456789abc'
+
+
+def bind_logs(root, cases):
+    for case in cases:
+        path = root / 'data/verify-local' / RUN_ID / (case['id'] + '.log')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(case['id'] + ' synthetic result')
+        case.update(log=str(path.relative_to(root)), logSha256=release.file_sha(path))
+
+
+def original_receipt(root, run):
+    with (mock.patch.object(release.verify_local, 'ROOT', root),
+          mock.patch.object(release.verify_local, 'LOGS', root / 'data/verify-local')):
+        return Path(release.verify_local.append_private_release(str(root / 'data/private'), run))
+
+
 class ReleaseSelectedTests(unittest.TestCase):
+    def test_preflight_requires_a_separate_base_before_reading_release_evidence(self):
+        argv = ['release_local.py', 'preflight', '--build-record', 'build', '--verify-run', 'proof',
+                '--recovery-input', 'recovery', '--output-dir', 'destination']
+        base = 'c' * 40
+        state = dict(commit='a' * 40, tree='b' * 40, version='0.64.3', clean=True,
+                     originMatches=True, originMainMatches=True)
+        build = dict(sourceCommit=state['commit'], sourceTree=state['tree'],
+                     version=state['version'], cleanAtBuild=True)
+        with (mock.patch.object(release, 'source_state', return_value=state) as current,
+              mock.patch.object(release, 'load_build', return_value=(build, None, None)),
+              mock.patch.object(release, 'verify_run', side_effect=release.Halt('STOP_AT_PROOF')) as verify):
+            for extra, code in (([], 'PREFLIGHT_ARGUMENTS'), (['--base', 'HEAD'], 'VERIFY_RUN_SOURCE'),
+                                (['--base', base], 'STOP_AT_PROOF')):
+                with (self.subTest(extra=extra), mock.patch.object(sys, 'argv', argv + extra),
+                      contextlib.redirect_stderr(io.StringIO()) as errors):
+                    self.assertEqual(release.main(), 1)
+                    self.assertEqual(errors.getvalue().strip(), code)
+            current.assert_called_once_with(online=True)
+            verify.assert_called_once_with('proof', {**state, 'verifyBase': base}, 'recovery')
+
     def test_selector_validation_rejects_unsafe_missing_duplicate_and_symlink_tests(self):
         with tempfile.TemporaryDirectory() as directory:
             src = Path(directory)
@@ -370,19 +415,15 @@ class ReleaseSelectedTests(unittest.TestCase):
             root = Path(directory)
             src = root / 'src'
             selections = {'unit': ['tests/integration/tree.test.ts'], 'e2e': ['tests/e2e/tree.spec.ts']}
-            for relative in [*selections['unit'], *selections['e2e'], 'tests/integration/other.test.ts']:
+            for relative in [*selections['unit'], *selections['e2e'], 'tests/integration/z-other.test.ts', 'tests/e2e/other.spec.ts']:
                 path = src / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text('synthetic; no execution')
-            log = root / 'data/verify-local/run/case.log'
-            log.parent.mkdir(parents=True)
-            log.write_text('synthetic PASS, not runtime proof\n')
-            digest = hashlib.sha256(log.read_bytes()).hexdigest()
             source = {'base': 'c' * 40, 'head': 'a' * 40, 'tree': 'b' * 40,
                       'fingerprint': 'd' * 64, 'dirty': False,
                       'paths': ['src/domain/version-tree.ts', 'src/server/cad-business/tree-service.ts',
                                 'src/features/cad-viewer/viewer.tsx', 'src/scripts/g7-deploy.py']}
-            state = {'commit': source['head'], 'tree': source['tree']}
+            state = {'commit': source['head'], 'tree': source['tree'], 'verifyBase': source['base']}
             environment = {'node': 'v22.14.0', 'docker_server': '29.8.0'}
             metadata = {'profile': 'release', 'source': source, 'risks': ['auth', 'db', 'deploy', 'scene'],
                         'synthetic_auth_clock': 'native', 'selected_tests': selections,
@@ -396,18 +437,60 @@ class ReleaseSelectedTests(unittest.TestCase):
                 manifest = release.verify_local.manifest('release', metadata['risks'], source['paths'],
                     selected_unit=selections['unit'], selected_e2e=selections['e2e'], recovery_input='synthetic-proof')
                 self.assertNotIn('affected-review', [case['id'] for case in manifest])
-                cases = [{**case, 'status': 'PASS', 'exit_code': 0, 'log': str(log.relative_to(root)),
-                          'logSha256': digest} for case in manifest]
-                run = {'issue': '282', 'status': 'PASS', 'stale': False, 'start': copy.deepcopy(metadata),
+                cases = [{**case, 'status': 'PASS', 'exit_code': 0} for case in manifest]
+                bind_logs(root, cases)
+                run = {'id': RUN_ID, 'issue': '282', 'status': 'PASS', 'stale': False, 'start': copy.deepcopy(metadata),
                        'end': copy.deepcopy(metadata), 'cases': cases}
-                path = root / 'run.json'
+                path = original_receipt(root, run)
                 def check(value):
-                    path.write_text(json.dumps(value))
-                    with mock.patch.object(release.recovery, 'private_file', return_value=path):
-                        return release.verify_run(str(path), state, 'synthetic-proof')
+                    path.write_text(json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2))
+                    return release.verify_run(str(path), state, 'synthetic-proof')
                 check(run)
+                digest = root / 'data/verify-local' / RUN_ID / 'receipt.sha256'
+                self.assertEqual(digest.read_text(), release.file_sha(path))
+                with self.assertRaises(FileExistsError):
+                    original_receipt(root, run)
+                for kind, gate, substitute in (
+                    ('e2e', 'selected-browser', 'tests/e2e/other.spec.ts'),
+                    ('unit', 'affected-integration', 'tests/integration/z-other.test.ts'),
+                ):
+                    changed = copy.deepcopy(run)
+                    for side in ('start', 'end'):
+                        changed[side]['selected_tests'][kind] = [substitute]
+                    command = next(c['argv'] for c in changed['cases'] if c['id'] == gate)
+                    command[command.index(selections[kind][0])] = substitute
+                    with self.subTest(kind=kind), self.assertRaisesRegex(release.Halt, 'VERIFY_RUN_DIGEST'):
+                        check(changed)
+                for other in ('another-case', 'earlier-run'):
+                    changed = copy.deepcopy(run)
+                    target = changed['cases'][1]
+                    if other == 'another-case':
+                        target.update(log=cases[0]['log'], logSha256=cases[0]['logSha256'])
+                    else:
+                        target['log'] = target['log'].replace(RUN_ID, RUN_ID[:-1] + 'd')
+                        previous = root / target['log']
+                        previous.parent.mkdir()
+                        previous.write_bytes((root / cases[1]['log']).read_bytes())
+                    with self.subTest(other=other), self.assertRaisesRegex(release.Halt, 'VERIFY_LOG'):
+                        check(changed)
+
+                # Recompute a coherent but narrower receipt, with both ends claiming HEAD as base.
+                reduced = copy.deepcopy(run)
+                narrowed = {**source, 'base': source['head'], 'paths': []}
+                for side in ('start', 'end'):
+                    reduced[side].update(source=narrowed, risks=['deploy'])
+                shorter = release.verify_local.manifest('release', ['deploy'], [],
+                    selected_unit=selections['unit'], selected_e2e=selections['e2e'], recovery_input='synthetic-proof')
+                reduced['cases'] = [{**c, 'status': 'PASS', 'exit_code': 0} for c in shorter]
+                bind_logs(root, reduced['cases'])
+                self.assertNotIn('scene-browser', [c['id'] for c in shorter])
+                with mock.patch.object(release.verify_local, 'source_state', return_value=narrowed), \
+                     self.assertRaisesRegex(release.Halt, 'VERIFY_RUN_SOURCE'):
+                    check(reduced)
                 for field, replacement, code in (
                     ('risks', ['auth', 'db'], 'RISK_DOWNGRADED'),
+                    ('source', {**source, 'paths': []}, 'RUN_SOURCE'),
+                    ('source', {**source, 'base': 'f' * 40}, 'RUN_SOURCE'),
                     ('source', {**source, 'head': 'e' * 40}, 'RUN_SOURCE'),
                     ('source', {**source, 'fingerprint': 'f' * 64}, 'RUN_SOURCE'),
                     ('environment', {'node': 'v22.15.0'}, 'RUN_ENVIRONMENT'),
@@ -418,9 +501,15 @@ class ReleaseSelectedTests(unittest.TestCase):
                     with self.subTest(field=field), self.assertRaisesRegex(release.Halt, 'VERIFY_' + code):
                         check(altered)
 
+                for field, replacement in (('risks', []), ('profile', 'standard')):
+                    altered = copy.deepcopy(run)
+                    altered['end'][field] = replacement
+                    with self.subTest(field=field), self.assertRaises(release.Halt):
+                        check(altered)
+
                 def change_selection(value):
                     for key in ('start', 'end'):
-                        value[key]['selected_tests']['unit'] = ['tests/integration/other.test.ts']
+                        value[key]['selected_tests']['unit'] = ['tests/integration/z-other.test.ts']
                 def remove_metadata(value):
                     for key in ('start', 'end'):
                         del value[key]['selected_tests']
@@ -940,28 +1029,26 @@ class ReleaseLocalTests(unittest.TestCase):
     def test_required_case_downgrade_and_tampered_log(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            log = root / 'data/verify-local/run/case.log'
-            log.parent.mkdir(parents=True)
-            log.write_bytes(b'PASS\n')
-            digest = hashlib.sha256(log.read_bytes()).hexdigest()
-            state = {'commit': 'a' * 40, 'tree': 'b' * 40}
+            state = {'commit': 'a' * 40, 'tree': 'b' * 40, 'verifyBase': 'c' * 40}
             source = {'base': 'c' * 40, 'head': state['commit'], 'tree': state['tree'],
                       'fingerprint': 'd' * 64, 'dirty': False, 'paths': []}
             case = {'id': 'preflight', 'required': True, 'status': 'PASS', 'exit_code': 0,
-                    'argv': ['python3', 'scripts/verify_local_preflight.py'], 'cwd': 'src',
-                    'log': 'data/verify-local/run/case.log', 'logSha256': digest}
+                    'argv': ['python3', 'scripts/verify_local_preflight.py'], 'cwd': 'src'}
             browser_argv = ['npx', 'playwright', 'test', '--config',
                             'playwright.g7-runtime.config.ts', '--reporter=line']
             browser = {**case, 'id': 'g7-browser', 'argv': browser_argv}
             environment = {'node': 'v22.14.0', 'docker_server': '29.8.0'}
-            run = {'issue': '282', 'status': 'PASS', 'stale': False,
+            run = {'id': RUN_ID, 'issue': '282', 'status': 'PASS', 'stale': False,
                    'start': {'profile': 'release', 'source': source, 'risks': [],
                              'synthetic_auth_clock': 'native', 'environment': environment},
-                   'end': {'source': source, 'synthetic_auth_clock': 'native', 'environment': environment},
+                   'end': {'profile': 'release', 'risks': [], 'source': source,
+                           'synthetic_auth_clock': 'native', 'environment': environment},
                    'cases': [case, browser]}
-            path = root / 'run.json'
+            bind_logs(root, run['cases'])
+            path = original_receipt(root, run)
+            log = root / case['log']
             def check_run(changed):
-                path.write_text(json.dumps(changed))
+                path.write_text(json.dumps(changed, ensure_ascii=False, sort_keys=True, indent=2))
                 def expected_manifest(*args, synthetic_auth_clock='native', **kwargs):
                     expected_browser = (["env", "G7_RUNTIME_E2E_MONOTONIC_CLOCK=true"]
                                         if synthetic_auth_clock == 'monotonic' else []) + browser_argv
@@ -1005,6 +1092,13 @@ class ReleaseLocalTests(unittest.TestCase):
             with self.assertRaisesRegex(release.Halt, 'VERIFY_CASE_DOWNGRADED'):
                 check_run(run)
             case['required'] = True
+            original = log.parent / 'receipt.sha256'
+            original.write_text('0' * 64)
+            with self.assertRaisesRegex(release.Halt, 'VERIFY_RUN_DIGEST'):
+                check_run(run)
+            original.unlink()
+            with self.assertRaisesRegex(release.Halt, 'VERIFY_RUN_DIGEST'):
+                check_run(run)
             log.write_bytes(b'FAIL\n')
             with self.assertRaisesRegex(release.Halt, 'VERIFY_LOG_BYTES'):
                 check_run(run)
