@@ -1,5 +1,5 @@
 # AGENTS.md controls role selection across separate hard-off CLI sessions.
-model = "gpt-6.2-sol"
+model = "gpt-6.3-astra"
 model_reasoning_effort = "medium"
 
 [agents]

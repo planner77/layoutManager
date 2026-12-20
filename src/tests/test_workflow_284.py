@@ -56,10 +56,10 @@ class WorkflowDocs(unittest.TestCase):
 
     def test_project_config_and_custom_roles(self):
         config = tomllib.loads((ROOT / ".codex/config.toml").read_text())
-        self.assertEqual(config, {"model": "gpt-6.2-sol", "model_reasoning_effort": "medium",
+        self.assertEqual(config, {"model": "gpt-6.3-astra", "model_reasoning_effort": "medium",
                                   "agents": {"enabled": False, "max_concurrent_threads_per_session": 2}})
-        expected = {"reviewer": ("gpt-6.2-sol", "medium"), "architect": ("gpt-6.2-astra", "high"),
-                    "explorer": ("gpt-6-luna", "high"), "developer": ("gpt-6.2-sol", "medium"),
+        expected = {"reviewer": ("gpt-6.2-sol", "high"), "architect": ("gpt-6.3-astra", "high"),
+                    "explorer": ("gpt-6-luna", "medium"), "developer": ("gpt-6.2-sol", "medium"),
                     "visual-qa": ("gpt-6.1-terra", "medium")}
         for name, model in expected.items():
             config = tomllib.loads((ROOT / f".codex/agents/{name}.toml").read_text())
@@ -71,7 +71,8 @@ class WorkflowDocs(unittest.TestCase):
 
 class ContextAndRouting(unittest.TestCase):
     def test_286_route_and_independent_review(self):
-        for path, risk in (("src/features/cad-viewer/viewer.tsx", "R2"),
+        for path, risk in ((".codex/config.toml", "R3"),
+                           ("src/features/cad-viewer/viewer.tsx", "R2"),
                            ("src/features/cad-list/scene-build-status.tsx", "R2"),
                            ("src/domain/scene-payload.ts", "R2"),
                            ("src/scripts/g7-deploy.py", "R3"), ("src/scripts/g7-upgrade.py", "R3"),
@@ -81,6 +82,7 @@ class ContextAndRouting(unittest.TestCase):
                 options = dict(paths=[path], declared="R0", approved_pilot=True, already_open=0, already_created=0)
                 auto = routing.route(**options, mode="auto", independent_available=True)
                 self.assertEqual(auto["risk"], risk)
+                self.assertEqual(auto["rootModel"], "gpt-6.3-astra")
                 required = risk in ("R2", "R3")
                 self.assertEqual(auto["rolePlan"], ["reviewer"] if required else [])
                 for mode, available in (("single", True), ("auto", False)):

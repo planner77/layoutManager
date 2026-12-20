@@ -27,7 +27,7 @@
 
 root 포함 동시 3명, 깊이 1, 추가 역할 누적 2회가 기본 한도다. 필수 Reviewer 자리를 먼저 확보한다. 추가 1회는 기존 Owner 승인 절차를 따른다. 각 역할에는 목적·기준 SHA·허용 경로·필수 인수 조건·관련 근거·종료 조건만 전달한다.
 
-현재 [프로젝트 설정](../.codex/config.toml)은 GPT-6.2 Sol medium이며 내장 위임은 꺼져 있다. Astra 6.3을 지원하는 CLI에서는 다음과 같이 새 root 세션을 시작할 수 있다.
+현재 [프로젝트 설정](../.codex/config.toml)은 GPT-6.3 Astra medium이며 내장 위임은 꺼져 있다. Astra 6.3을 지원하는 CLI에서는 다음과 같이 새 root 세션을 시작할 수 있다.
 
 ```sh
 codex -m gpt-6.3-astra -c 'model_reasoning_effort="medium"' -c agents.enabled=false

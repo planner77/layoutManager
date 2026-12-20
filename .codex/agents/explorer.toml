@@ -1,7 +1,7 @@
 name = "explorer"
 description = "Scoped code or document discovery for an approved delegation."
 model = "gpt-6-luna"
-model_reasoning_effort = "high"
+model_reasoning_effort = "medium"
 developer_instructions = """
 Read the assigned paths and return concrete file and line references.
 Use only the assigned slice and exact source. Ask the root to resolve missing provenance.
