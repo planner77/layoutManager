@@ -52,14 +52,7 @@ python3 src/scripts/workflow_context.py view data/workflow-284/context.json --is
 
 ## 모델·조건부 모드
 
-| 역할 | 모델과 effort | 호출 조건 |
-| --- | --- | --- |
-| root | GPT-6.2 Sol medium, 명확한 R0는 low 지정 가능 | 일반 분석·구현·인수 |
-| Explorer | GPT-6 Luna high 또는 Sol low/medium | 독립된 제한 범위 탐색에 이점 |
-| Developer | GPT-6.2 Sol medium/high | 분리 가능한 파일 또는 worktree |
-| 독립 Reviewer | GPT-6.2 Sol medium/high | R2/R3 및 이전 역할 순서에서 권한·무결성·AC의 실제 증거 확인 |
-| Architect | GPT-6.2 Astra high/xhigh | 복합 위험 또는 제한된 수정 2회 후에도 원인 불명 |
-| Visual QA | GPT-6.1 Terra medium 또는 Sol | 실제 CAD/UI 화면 이해가 판정에 필요 |
+root가 단독으로 요구사항과 위험도를 분석한 뒤 [역할별 모델과 추론 강도](AgentModels.md)를 참고해 필요한 역할만 계획한다. 아래 설정 예시는 실제 CLI 기본값과 실행 방법을 설명한다.
 
 - `python3 src/scripts/workflow_route.py --base <sha> --risk R1`로 계획을 출력한다. 기본 `auto`는 감지·신고 위험 중 더 높은 값을 적용한다. R0/R1은 root가 처리하고 R2/R3는 root와 별도 독립 Reviewer를 계획한다. 추가 위임은 명시 요청, 분리 가능한 독립 작업, 반복 실패 진단 또는 복합 위험에 적용하며 필요성·결과·비용을 기록한다.
 - `single`은 추가 역할 없는 계획이며, 필수 독립 QA는 증거를 확보할 때까지 인수를 차단한다. `multi`는 명시 요청에 필요한 역할을 계획하며 cap과 독립 기준을 공유한다. 이전 역할 순서는 `--legacy-sequence`로 선택한다. 기존 자동화의 `--pilot-owner-approved` 명시 호출은 호환되며 두 옵션 중 하나를 사용한다. Owner 결정의 정본은 실행 증거다.
