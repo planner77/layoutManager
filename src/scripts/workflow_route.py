@@ -49,7 +49,7 @@ def route(*, paths, declared, mode, approved_pilot, independent_available, alrea
             and (distinct_work or reason in {"diagnosis", "complex"})):
         roles.append(role)
     return {"risk": risk, "mode": mode, "pilotApproved": approved_pilot,
-            "rootModel": "gpt-6.2-sol", "rootEffort": "low" if risk == "R0" else "medium",
+            "rootModel": "gpt-6.3-astra", "rootEffort": "low" if risk == "R0" else "medium",
             "rolePlan": roles, "reviewRequired": required, "acceptanceBlockedWithoutIndependentReview": required,
             "reviewUnavailable": blocked, "useLegacySequence": not approved_pilot,
             "concurrentSubagentCap": 2, "createdSubagentCap": limit, "depthCap": 1,

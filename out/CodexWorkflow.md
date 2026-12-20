@@ -52,19 +52,12 @@ python3 src/scripts/workflow_context.py view data/workflow-284/context.json --is
 
 ## 모델·조건부 모드
 
-| 역할 | 모델과 effort | 호출 조건 |
-| --- | --- | --- |
-| root | GPT-6.2 Sol medium, 명확한 R0는 low 지정 가능 | 일반 분석·구현·인수 |
-| Explorer | GPT-6 Luna high 또는 Sol low/medium | 독립된 제한 범위 탐색에 이점 |
-| Developer | GPT-6.2 Sol medium/high | 분리 가능한 파일 또는 worktree |
-| 독립 Reviewer | GPT-6.2 Sol medium/high | R2/R3 및 이전 역할 순서에서 권한·무결성·AC의 실제 증거 확인 |
-| Architect | GPT-6.2 Astra high/xhigh | 복합 위험 또는 제한된 수정 2회 후에도 원인 불명 |
-| Visual QA | GPT-6.1 Terra medium 또는 Sol | 실제 CAD/UI 화면 이해가 판정에 필요 |
+root가 단독으로 요구사항과 위험도를 분석한 뒤 [역할별 모델과 추론 강도](AgentModels.md)를 참고해 필요한 역할만 계획한다. 아래 설정 예시는 실제 CLI 기본값과 실행 방법을 설명한다.
 
 - `python3 src/scripts/workflow_route.py --base <sha> --risk R1`로 계획을 출력한다. 기본 `auto`는 감지·신고 위험 중 더 높은 값을 적용한다. R0/R1은 root가 처리하고 R2/R3는 root와 별도 독립 Reviewer를 계획한다. 추가 위임은 명시 요청, 분리 가능한 독립 작업, 반복 실패 진단 또는 복합 위험에 적용하며 필요성·결과·비용을 기록한다.
 - `single`은 추가 역할 없는 계획이며, 필수 독립 QA는 증거를 확보할 때까지 인수를 차단한다. `multi`는 명시 요청에 필요한 역할을 계획하며 cap과 독립 기준을 공유한다. 이전 역할 순서는 `--legacy-sequence`로 선택한다. 기존 자동화의 `--pilot-owner-approved` 명시 호출은 호환되며 두 옵션 중 하나를 사용한다. Owner 결정의 정본은 실행 증거다.
 - root 포함 동시 3명, depth 1, 누적 역할 2회는 독립 세션을 운영하는 root가 적용하는 계획 한도다. 누적은 실제 생성 목록과 대조하고, Owner 추가 승인 시 계획에 1회를 추가한다. 모델이 없으면 계정에서 확인된 Sol 또는 GPT-6.1 Sol 지원 effort를 쓰고 요청·실제 모델과 effort·사유를 기록한다. 필수 QA 불가는 BLOCKED와 NOT RUN으로 보고한다.
-- 신뢰된 프로젝트의 `.codex/config.toml`은 Sol medium과 `agents.enabled=false`를 기본 적용한다. 내장 동시 한도 2개는 내장 위임이 켜진 환경의 설정값이다. CLI 0.171.0과 0.172.0에서 `agents.max_depth=1`을 설정한 실제 호출에 depth 2가 관측됐다.
+- 신뢰된 프로젝트의 `.codex/config.toml`은 GPT-6.3 Astra medium과 `agents.enabled=false`를 기본 적용한다. 내장 동시 한도 2개는 내장 위임이 켜진 환경의 설정값이다. CLI 0.171.0과 0.172.0에서 `agents.max_depth=1`을 설정한 실제 호출에 depth 2가 관측됐다.
 - 역할 계획이 비어 있어도 새 root CLI를 `-c agents.enabled=false`로 시작한다. `separate-hard-off-cli`에 계획된 Reviewer와 추가 역할도 각각 같은 옵션으로 새 CLI를 시작하고 해당 Task Context만 받는다. 검토는 read-only, 구현은 소유한 격리 경로를 사용한다. 기존 승인·독립성 요건을 적용하고 계정에서 지원하는 모델과 effort를 `-m gpt-6.2-sol -c 'model_reasoning_effort="medium"'`처럼 명시한다.
 - 사용 중인 CLI나 다른 클라이언트에서 `config/read`와 새 세션의 실제 비활성 상태를 확인한다. 확인이 어려우면 명시 옵션을 적용한 별도 CLI를 사용한다. CLI 버전·모델·effort는 `codex --version`, `features list`, `model/list`와 최소 실행의 rollout으로 확인한다. legacy alias 및 deprecated feature는 진단에만 사용한다.
 - `.codex/agents/` 역할은 apps/plugins를 끄고 범위를 지시하는 클라이언트 호환성 자료다. 독립 CLI에서 해당 역할 지시와 모델을 적용할 때도 `-c features.apps=false -c features.plugins=false`를 지정하고 상속된 통합 기능과 권한을 읽어 확인한다. custom role의 샌드박스·승인 정책은 부모에 종속된다. read-only 검토를 강제할 때는 별도 read-only CLI 또는 격리 환경과 최소 connector 자격을 사용한다. 단일 writer·원격 쓰기 금지·누적 cap은 현재 Work/CLI 전체에서 주장할 수 있는 공통 기술 장벽이 아니며, root가 권한·도구·호출 이벤트·diff를 확인한다. subagent에게 spawn·remote write·릴리스·이슈 갱신을 맡기지 않는다.
