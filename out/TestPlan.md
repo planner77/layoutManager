@@ -1,5 +1,7 @@
 ## #286 후속 0.64.3 출고
 
+[실행 기록](IssueEvidence/286.md)과 [실패 원장](FailureLedger.md)을 함께 확인한다. 이후 출고 기준 검사에서 latest가 이전 0.60.0을 가리키면 BASELINE_DRIFT로 차단해야 한다.
+
 - TC-0643-01은 package·lock 및 동일 스키마의 단일 호환 경로와 역방향 거부를 확인한다. TC-0643-02는 정확 SHA의 release 검사·세 OCI 역할·복원·독립 QA를 확인한다.
 - TC-0643-03은 [승인된 latest 예외](Issue282.md)와 후보·정식 단계의 digest, 기존 버전 불변을 대조한다. TC-0643-04는 새 운영 복구점과 격리 이관, 운영 전환 후 데이터·파일·App·Worker 상태를 확인한다.
 

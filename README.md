@@ -1,6 +1,6 @@
 # CAD Layout Manager
 
-소스 버전은 0.64.3입니다. [출고 및 로컬 운영 확인](out/IssueEvidence/286.md)에서 실제 게시·배포 상태와 이미지 기준을 확인하세요.
+0.64.3을 GHCR에 게시하고 로컬 8300에 적용했습니다. `latest`는 0.64.3 App을 가리킵니다. [출고 및 로컬 운영 확인](out/IssueEvidence/286.md)에서 실제 게시·배포 상태와 이미지 기준을 확인하세요.
 
 공장·설비 DXF/DWG 도면을 등록하고 Location별로 검색·버전 관리하는 내부 웹 뷰어입니다. DXF는 dxf-viewer와 three-dxf-viewer를 지원합니다. DWG는 libredwg-web으로 지원 범위의 엔티티를 표시합니다. Viewer·지원 형식·권한의 구체 경계는 [요구사항](out/Requirements.md)과 [구조](out/Architecture.md)를 확인하세요.
 

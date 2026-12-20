@@ -4205,3 +4205,29 @@ Root의39f8c39 archive build는 보안 finding 후13:18:54UTC 의도적으로 �
 - 호환 버전 등록 시 Python의 단계 목록에 새 COMPATIBLE이 없어 출고 계약 31건 중 4건이 CLONE_REGISTRY_EDGE로 실패했다. G7과 같은 한 단계를 추가했다. 0.64.2 직접 경로와 과거 버전 경로를 포함한 31건 재시험이 통과했다. 이후에도 버전과 전환 종류의 순서를 함께 검사한다.
 - 독립 QA에서 기존 태그 재검사와 운영 승인·복구점 연결 누락, 실패 후 writer 재개 위험을 발견했다. 게시 잠금 전후 확인, 동결 시 전체 파일 대조, 기존 writer 확인 및 캡처 자체의 정리 절차를 적용해 소스 재검토를 통과했다. 실제 게시·전환 결과는 [출고 기록](IssueEvidence/286.md)에서 구분한다.
 - 최초 동결본 80963af의 release 검사 24개가 통과한 뒤 Main이 f5fa0d2로 전진했다. 원격 일치 검사가 push 전에 차단했다. 파일·정책 변경을 통합하고 새 SHA에서 검증·빌드·독립 검토를 다시 수행한다. 이전 증거는 출고에 재사용하지 않는다.
+
+### LM286-RELEASE-01 후속 · 2026-12-20
+
+- 두 번째 통합본 92875b5 검증 중 원격이 3c123a2로 변경돼 347ff0a로 다시 검증했다. `issue-282-20261220T083426-97204127401e` release 24/24 PASS. 이전 실행과 OCI를 승계하지 않았다.
+- 마침표가 있는 Owner 승인문을 일반 문구 검사에서 인식하지 못했다. #218 방식으로 정확한 단일 원문과 계획의 결합을 확인했다. 첫 로컬 진단은 어댑터가 이미 적용된 함수를 원래 함수로 잘못 검사해 게시 전에 중단됐다. 기존 기록을 보존하고 원래 함수와 적용 후 검사를 분리했다. 독립 검토에서 변조 9건을 차단했다. 게시와 운영 결과는 [출고 기록](IssueEvidence/286.md)을 따른다.
+- 기존 0.60.0 기준으로 새 latest 고정 회귀 1건의 실패를 재현했다. 일회 이동의 원격 확인 후 0.64.3 App digest로 고정했다. `test_latest_is_pinned_to_0643_app_and_rejects_previous_alias`로 정상 기준과 이전 별칭 거부를 함께 점검한다. 이후 운영 중 문제는 비식별 조건·해당 버전·실패 경로·별도 회귀와 재시험 ID를 연결한다.
+
+- 후속 Python 모의 게시 시험의 첫 실행은 운영 준비 중인 프로세스와 임시 디렉터리를 공유했다. 실제 게시 잠금이 동작해 PUBLISHER_LOCKED 1건과 시험용 journal 미생성 7건이 발생했다. 운영 게시와 제품 동작에는 영향이 없었다. 실행별 TMPDIR로 모의 시험만 분리해 30/30 PASS를 확인했다. 실제 게시 잠금은 공유 경로를 유지한다.
+
+- Issue #286 · [evidence](IssueEvidence/286.md) · run `issue-286-20261220T093112-a5350532e611` · `affected-browser` · `FAIL` · code `1` · module `affected-browser` · cause UNKNOWN · fix pending fingerprint `99d85de3e34fb31770d8099c1392beb20dfa844f2dd905760249f614b996b4d3` · retest pending.
+
+- Issue #286 · [evidence](IssueEvidence/286.md) · run `issue-286-20261220T093112-a5350532e611` · `app-smoke` · `NOT RUN` · code `None` · module `app-smoke` · cause UNKNOWN · fix pending fingerprint `99d85de3e34fb31770d8099c1392beb20dfa844f2dd905760249f614b996b4d3` · retest pending.
+
+- Issue #286 · [evidence](IssueEvidence/286.md) · run `issue-286-20261220T093112-a5350532e611` · `g7-policy` · `NOT RUN` · code `None` · module `g7-policy` · cause UNKNOWN · fix pending fingerprint `99d85de3e34fb31770d8099c1392beb20dfa844f2dd905760249f614b996b4d3` · retest pending.
+
+- Issue #286 · [evidence](IssueEvidence/286.md) · run `issue-286-20261220T093112-a5350532e611` · `g7-upgrade-policy` · `NOT RUN` · code `None` · module `g7-upgrade-policy` · cause UNKNOWN · fix pending fingerprint `99d85de3e34fb31770d8099c1392beb20dfa844f2dd905760249f614b996b4d3` · retest pending.
+
+- Issue #286 · [evidence](IssueEvidence/286.md) · run `issue-286-20261220T093112-a5350532e611` · `oci-negative` · `NOT RUN` · code `None` · module `oci-negative` · cause UNKNOWN · fix pending fingerprint `99d85de3e34fb31770d8099c1392beb20dfa844f2dd905760249f614b996b4d3` · retest pending.
+
+- Issue #286 · [evidence](IssueEvidence/286.md) · run `issue-286-20261220T093112-a5350532e611` · `docker-roles` · `NOT RUN` · code `None` · module `docker-roles` · cause UNKNOWN · fix pending fingerprint `99d85de3e34fb31770d8099c1392beb20dfa844f2dd905760249f614b996b4d3` · retest pending.
+
+### LM286-RELEASE-02 · 후속 검증 환경과 재시험 · 2026-12-20
+
+`issue-286-20261220T093112-a5350532e611`의 위 여섯 항목은 같은 환경 원인으로 연결된다. 격리 TMPDIR 아래의 Chromium SingletonSocket 경로가 길어 브라우저 시작이 실패했다. affected-browser FAIL 1개 이후 필수 5개는 NOT RUN이었다. 호스트 앱·게시된 이미지에는 변경이 없었다.
+
+임시 경로를 짧은 전용 디렉터리로 분리했다. Chromium 단독 실행 후 같은 소스 지문·계획으로 [issue-286-20261220T094304-ba2be7765d3b](IssueEvidence/286.md)를 실행했다. 업로드 7건과 출고 계약 32건을 포함해 필수 13개 모두 PASS, stale=false였다. 이후 브라우저 검증은 실행마다 `mktemp -d /tmp/lm286-XXXXXXXX`처럼 짧고 비공개인 TMPDIR을 사용한다. 실제 게시 프로세스의 공용 잠금 경로는 변경하지 않는다.

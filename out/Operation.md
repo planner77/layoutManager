@@ -1,8 +1,10 @@
-## 로컬 운영 확인 · 2026-12-20 · 0.64.2
+## 로컬 운영 · 0.64.3 · 2026-12-20
 
-8300에서 실행 중인 App과 CPU Worker의 이미지 digest는 [0.64.2 정식 출고 기록](IssueEvidence/218.md#2026-11-29--ghcr-정식-게시와-8300-운영-전환)과 일치한다. 버전별 표에 있는 세 digest를 사용한다. 앱의 상태 확인 주소는 [localhost:8300/api/health](http://localhost:8300/api/health)다. 이 확인 시점의 GHCR `latest`는 0.60.0을 가리킨다. 운영 버전을 확인할 때는 실제 컨테이너의 이미지 digest와 버전 라벨을 대조한다.
+[정식 태그와 세 digest](IssueEvidence/286.md)를 기준으로 App·Migrator·CPU Worker를 같은 출고본에 고정한다. GHCR App `latest`는 이번에만 0.60.0에서 0.64.3으로 이동했다. 이후 출고는 이 digest를 불변 기준으로 검사한다. `BASELINE_DRIFT` 발생 시 게시를 멈추고 기존 태그와 게시 영수증을 읽기 전용으로 대조한다. 불일치를 없애기 위해 태그를 덮어쓰지 않는다.
 
-[#286 검증기](Issue286.md)는 개발 작업 트리에서 사용한다. 검증기를 적용하려면 해당 변경이 포함된 Main에서 실행한다. [원격 반영 및 운영 상태 대조](IssueEvidence/286.md)를 참조한다.
+- [localhost:8300/api/health](http://localhost:8300/api/health)에서 HTTP 200을 확인한다. G7 상태 ACTIVE, 익명 세션 401, Worker tick과 재시작 횟수도 확인한다. 실제 운영 버전은 실행 중인 이미지의 digest 및 버전·소스 라벨로 판정한다.
+- 0.64.2와 스키마가 같아도 적용 전 암호화 복구점과 격리 복원·전환 검증이 필요하다. writer나 동결 데이터의 변경을 발견하면 적용을 멈추고 새 복구점부터 확인한다. 복구 시 원본 볼륨에 덮어쓰거나 이전 이미지를 직접 연결하지 않는다.
+- [#286 검증기](Issue286.md)는 해당 소스가 포함된 개발 작업 트리에서 실행한다.
 
 ## 자동 Scene 목록과 지원 범위
 
@@ -86,7 +88,7 @@ Git archive와 출고 로그를 접근 제한된 작업 폴더에 둔다. #201�
 
 이 검증 후 정확 version/source SHA/세 OCI digest/candidate·final refs/baseline/증거 hash를 Owner에게 제시한다. 실제 대화의 승인을 Root가 private audit record로 기록한다. 필드는 `format=RELEASE282-OWNER-GO-V1`, `conversationRef`, 실제 `recordedBy`, `verbatimOwnerReply`, `presentedPlanSha256`, `sourceCommit`, `version`, `roleDigests`, `candidateRefs`, `finalRefs`다. 이는 운영자가 기록한 실제 대화 추적이며 암호학적 신원·서명 증명으로 표시하지 않는다. 일반 준비 요청·자작 approved flag·checksum은 출고 GO가 아니다.
 
-승인된 동일 계획에서 `candidate --preflight-record <preflight.json> --owner-record <private-owner-go.json> --execute` 후 세 remote graph/readback·pull smoke·baseline 불변을 확인하고, 같은 입력으로 `final ... --execute`를 실행한다. 두 단계 모두 공유 publisher lock과 새 durable journal을 사용한다. 기존 ref·attempt/journal·PARTIAL/UNKNOWN/HALT는 자동 이어쓰기/재시도·overwrite·delete로 처리하지 않는다. `reconcile --preflight-record <preflight.json>`만으로 실제 원격 상태를 읽고 다음 판단을 별도로 한다. 첫 성공도 immutable receipt와 최종 baseline 확인 전 완료가 아니다. 기존0.61.0·latest와 Git v* 태그는 변경하지 않으며 실제 운영 배포/rollback은 별도다.
+승인된 동일 계획에서 `candidate --preflight-record <preflight.json> --owner-record <private-owner-go.json> --execute` 후 세 remote graph/readback·pull smoke·baseline 불변을 확인하고, 같은 입력으로 `final ... --execute`를 실행한다. 두 단계 모두 공유 publisher lock과 새 durable journal을 사용한다. 기존 ref·attempt/journal·PARTIAL/UNKNOWN/HALT는 자동 이어쓰기/재시도·overwrite·delete로 처리하지 않는다. `reconcile --preflight-record <preflight.json>`만으로 실제 원격 상태를 읽고 다음 판단을 별도로 한다. 첫 성공도 immutable receipt와 최종 baseline 확인 전 완료가 아니다. 기존 0.61.0 세 태그·0.64.3 기준 latest와 Git v* 태그는 변경하지 않으며 실제 운영 배포/rollback은 별도다.
 
 ## 현재 운영 정책: #279 / #281 로컬 검증 (2026-11-11)
 
