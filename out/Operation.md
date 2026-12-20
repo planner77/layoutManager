@@ -1,8 +1,13 @@
 ## 로컬 운영 · 0.64.3 · 2026-12-20
 
+이 PC의 Windows 호스트에서는 [도면 목록](http://localhost:18300/)과 [로그인](http://localhost:18300/g7-runtime)을 사용한다. 8300은 최초 출고 시점의 주소다. Windows에서 TCP 8299~8398이 제외 범위에 들어 접속 포트를 18300으로 변경했다. 이 설정은 해당 PC에만 적용한다.
+
+- 다시 기동할 때는 로컬 운영용 별도 환경 파일 `production-0643-port18300.env`를 사용한다. `CAD_HOST_PORT=18300`, App과 CPU Worker의 `G7_RUNTIME_ORIGIN=http://localhost:18300`을 함께 유지한다. 컨테이너 내부 포트는 3000이다. 인증 요청에는 브라우저 주소와 같은 origin이 필요하다.
+- WSL2에서는 응답하지만 Windows에서 연결되지 않으면 Windows PowerShell에서 `curl.exe --noproxy "*" http://localhost:18300/api/health`와 `Get-NetTCPConnection -State Listen -LocalPort 18300`을 확인한다. `netsh interface ipv4 show excludedportrange protocol=tcp`와 IPv6의 같은 명령으로 예약 구간을 확인한다. 제외 범위를 삭제하거나 방화벽을 해제하지 않는다. [재현과 조치](IssueEvidence/286.md)를 참조한다.
+
 [정식 태그와 세 digest](IssueEvidence/286.md)를 기준으로 App·Migrator·CPU Worker를 같은 출고본에 고정한다. GHCR App `latest`는 이번에만 0.60.0에서 0.64.3으로 이동했다. 이후 출고는 이 digest를 불변 기준으로 검사한다. `BASELINE_DRIFT` 발생 시 게시를 멈추고 기존 태그와 게시 영수증을 읽기 전용으로 대조한다. 불일치를 없애기 위해 태그를 덮어쓰지 않는다.
 
-- [localhost:8300/api/health](http://localhost:8300/api/health)에서 HTTP 200을 확인한다. G7 상태 ACTIVE, 익명 세션 401, Worker tick과 재시작 횟수도 확인한다. 실제 운영 버전은 실행 중인 이미지의 digest 및 버전·소스 라벨로 판정한다.
+- [localhost:18300/api/health](http://localhost:18300/api/health)에서 HTTP 200을 확인한다. G7 상태 ACTIVE, 익명 세션 401, Worker tick과 재시작 횟수도 확인한다. 실제 운영 버전은 실행 중인 이미지의 digest 및 버전·소스 라벨로 판정한다.
 - 0.64.2와 스키마가 같아도 적용 전 암호화 복구점과 격리 복원·전환 검증이 필요하다. writer나 동결 데이터의 변경을 발견하면 적용을 멈추고 새 복구점부터 확인한다. 복구 시 원본 볼륨에 덮어쓰거나 이전 이미지를 직접 연결하지 않는다.
 - [#286 검증기](Issue286.md)는 해당 소스가 포함된 개발 작업 트리에서 실행한다.
 

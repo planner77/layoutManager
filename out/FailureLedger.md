@@ -4231,3 +4231,9 @@ Root의39f8c39 archive build는 보안 finding 후13:18:54UTC 의도적으로 �
 `issue-286-20261220T093112-a5350532e611`의 위 여섯 항목은 같은 환경 원인으로 연결된다. 격리 TMPDIR 아래의 Chromium SingletonSocket 경로가 길어 브라우저 시작이 실패했다. affected-browser FAIL 1개 이후 필수 5개는 NOT RUN이었다. 호스트 앱·게시된 이미지에는 변경이 없었다.
 
 임시 경로를 짧은 전용 디렉터리로 분리했다. Chromium 단독 실행 후 같은 소스 지문·계획으로 [issue-286-20261220T094304-ba2be7765d3b](IssueEvidence/286.md)를 실행했다. 업로드 7건과 출고 계약 32건을 포함해 필수 13개 모두 PASS, stale=false였다. 이후 브라우저 검증은 실행마다 `mktemp -d /tmp/lm286-XXXXXXXX`처럼 짧고 비공개인 TMPDIR을 사용한다. 실제 게시 프로세스의 공용 잠금 경로는 변경하지 않는다.
+
+### LM286-WIN-01 · Windows 호스트에서 localhost 연결 거부 · 2026-12-20
+
+WSL2 내부의 8300 상태 응답을 Windows 접근 가능 근거로 사용했다. Windows IPv4·IPv6 TCP 제외 범위 8299~8398에 8300이 포함됐고 두 루프백의 bind가 오류 10013으로 실패했다. 예약 주체는 확인하지 않았다. WSL IP 직접 접속은 인증 요청에서 404가 발생했다.
+
+기존 이미지·볼륨과 인증 정책을 유지하고 공개 포트와 허용 origin의 포트를 함께 18300으로 변경했다. [재시험](IssueEvidence/286.md)에서 Windows localhost 연결 및 Edge 로그인 양식을 확인했다. 이후 Windows에서 사용 가능한 주소를 안내하기 전에 호스트에서 직접 앱·인증 경계를 확인한다.
