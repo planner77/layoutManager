@@ -26,6 +26,8 @@ npm --prefix src run dev
 
 ## 검증과 운영
 
+- [#287 배포 CLI 개선 계획](out/Issue287.md) 및 [운영자 준비 안내](out/Issue287Operator.md): Worker와 배포 상태를 구별한다. 개선 항목은 구현 전이며 현재 출고/운영 기록을 변경하지 않는다.
+
 - [경로별 위험과 로컬 시험 예시](out/Issue286.md)에서 UI 시험 지정, 계획과 실제 파일별 통과 결과 대조, 실패 시 조치 방법을 확인하세요.
 - [로컬 검증 안내](out/Issue281.md)에서 필수 프로파일과 이슈별 증거 형식을 확인하세요. 신규 작업은 [#279](https://github.com/planner77/layoutManager/issues/279)의 로컬 검증·PR 0·GitHub Actions 0 정책을 따릅니다.
 - [수동 3-role 출고](out/Issue282.md)는 검증된 정확 소스와 세 이미지 digest에 대한 Owner GO를 요구합니다. [복구점·격리 복원](out/Issue283.md)은 출고 준비 및 실제 배포·복구를 판단할 때 확인합니다.

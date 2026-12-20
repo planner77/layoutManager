@@ -4288,3 +4288,12 @@ WSL2 내부의 8300 상태 응답을 Windows 접근 가능 근거로 사용했�
 - TC-0644-05의 집중 검사에서 현재 App digest는 수용하고 이전 0.64.3 digest는 BASELINE_DRIFT로 거부했다. 전체 검증과 실제 게시에 대한 독립 판정은 실행별 증거를 따른다.
 
 - 게시 후 `issue-286-20261220T124707-3c6b134245d5`에서 25/25 PASS, stale=false다. 동일 독립 Reviewer가 잘못된 latest 및 누락 거부, 전용 번호 지침과 승인 digest를 확인했다. [최종 증거](IssueEvidence/286.md)를 따른다. 향후 운영에서 차이가 발생하면 민감한 입력을 제거한 경로·시험 선택·실행 상태를 이 원장과 새 회귀 시험에 연결한다.
+
+
+## LM287-WORKER-01 — 정상 역할 CPU Worker를 외부 연결로 오판 (2026-12-20)
+
+기준 f2860f8 / 0.64.4. 선택 소스의 Python mock으로 동일 project의 cpu-worker, /data 명명 RW volume, Running=false/true 둘 다 G7_DEPLOY_VOLUME_FOREIGN을 관찰했다. 기존 Python baseline #211 12/12, #209 11/11 PASS는 이 Worker 경로의 통과가 아니다. 기존 _foreign_attachments 역할 whitelist와 계획 stamp의 Worker 누락, profile 비활성 조회 누락이 원인/관련 위험이다. 실제 운영 장애는 확인되지 않았다. [준비 증거](IssueEvidence/287.md), [TC-287-01~03](Issue287.md). 수정/재시험/실제 Docker NOT RUN, OPEN. 기존 기록은 보존한다.
+
+### LM287-PREP-01 · 문서 검증 선택 공간 의존 파일 누락
+
+준비 단계 docs run `issue-287-20261220T132341-210e28c561f7`은 선택 작업공간의 package-lock.json 부재로 FAIL/stale 및 필수 NOT RUN. 기준 package·lock 원본을 추가, blob SHA 대조 후 `issue-287-20261220T132402-75b3cba603d0` docs PASS/stale=false. 실제 문서 링크는 기준 Git tree 존재 검증에 한정. 제품 실행/독립 QA 미실행 유지. [준비 증거](IssueEvidence/287.md).

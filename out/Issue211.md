@@ -1,3 +1,7 @@
+## #287 후속 설계 (2026-12-20 · 구현 전)
+
+CPU Worker 인벤토리·승인 지문·writer 차단을 [Issue287](Issue287.md)에서 보완한다. 아래 pair 중심 계약은 기존 역사 및 보존할 경계이며 #287 완료 전 새 동작을 제공한다고 가정하지 않는다. [운영자 준비 안내](Issue287Operator.md).
+
 ## PR #213 CI #436 후속 보완 (2026-11-02)
 
 - **CI 정적 계약:** #109의 최초 관리자 코드·CAD CRUD·Migrator 재실행·영속 검증은 그대로 유지하고, 해당 CI의 신규 설치 및 별도 start 명령만 #211 plan/approve 기반으로 갱신한다. [TestPlan](TestPlan.md) TC-211-P2 참조.
