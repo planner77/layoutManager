@@ -1,6 +1,22 @@
 ## G7 호스트 배포와 CPU Worker · #287
 
-[운영자 절차](Issue287Operator.md)에 따라 호스트의 실제 상태부터 조회한다. 마지막 로컬 적용 기록은 0.64.3, 정식 출고 및 App latest 기록은 0.64.4다. 아래 과거 전환 기록의 주소·이름·관측은 해당 당시의 값이다. 작업 전 승인 pin·복구점·단일 Writer 경계를 확인하고 App과 Worker를 별도로 판단한다.
+### 현재 로컬 운영 · 0.64.5 · 2026-12-21
+
+[도면 목록](http://localhost:18300/)과 [로그인](http://localhost:18300/g7-runtime)을 사용한다. GHCR 세 이미지와 App latest, 로컬 적용은 [0.64.5 출고 기록](IssueEvidence/287.md)을 따른다. 운영은 digest로 고정했다. 호스트 포트와 두 서비스의 origin은 18300을 유지한다. App의 0.0.0.0 바인딩을 고려해 승인된 내부망과 방화벽 범위를 유지한다.
+
+이 PC에서는 아래 전용 운영 디렉터리에서 조회한다. 운영 Compose는 기존 고정 이름과 충돌하지 않도록 프로젝트·App·네트워크 이름을 분리하고 복원한 새 볼륨을 external로 연결했다. 배포 당시 두 CLI와 저장소 파일의 해시를 대조했다. 저장소 기본 Compose와 과거 운영 설정을 섞지 않는다.
+
+```bash
+cd "$HOME/.local/share/layoutmanager/production-0645" || exit 1
+python3 -B src/scripts/g7-deploy.py production.env status --json
+docker compose --env-file production.env -f src/docker-compose.yml --profile scene-cpu-worker ps --all
+```
+
+- 현재 G7은 ACTIVE, App과 Worker는 각각 하나다. 동일 버전 기동·Worker 중지·재기동은 [운영자 절차](Issue287Operator.md)의 작업별 명령에서 위 디렉터리와 `production.env`를 사용한다. 계획 변경 시 승인을 갱신한다.
+- 이전 0.64.3의 두 컨테이너와 원본 볼륨은 정지 상태로 보존했다. 복구 시 새 쓰기를 중지하고 양쪽 데이터와 복구점을 보존한다. 전환 뒤 쓰기 여부가 불명확하면 원본 재개를 금지하고 데이터 조정 결정을 받는다. 이전 이미지로 새 볼륨을 열거나 복원본을 원본에 덮어쓰지 않는다. [복구 절차](Issue283.md)를 따른다.
+- 조회 결과와 업무 수용은 구별한다. 실계정 로그인, 담당 Site 권한과 도면 열람은 별도 확인한다.
+
+아래 0.64.4 계획과 0.64.3 명령은 과거 기록이다.
 
 ## 0.64.4 로컬 운영 전환 방안
 

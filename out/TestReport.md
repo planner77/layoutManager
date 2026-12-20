@@ -1,3 +1,7 @@
+## #287 · 0.64.5 정식 출고와 로컬 적용 · 2026-12-21
+
+[TC-0645 증거와 후속 기준 검사](IssueEvidence/287.md)에 구현 검증 25/25, 전용 release 26/26, 승인·정식 digest·App latest 이동, 격리 복원과 18300 전환 결과를 기록했다. 이관 직후 기동 전 데이터 동등성과 기동 후 Windows 응답 및 단일 Worker를 확인했다. 실제 사용자 로그인과 현장 업무 수용은 별도다. [중간 실패와 재확인](FailureLedger.md)을 보존했다.
+
 ## #287 · G7 Worker 배포 검증 · 2026-12-20
 
 기준 a773f077. LM287-WORKER-01 재현 후 Python 정책 시험과 두 실제 격리 Compose 진단에서 호환·승인 이관과 이관 후 별도 기동, FK·integrity·CAD 및 HOLD를 확인했다. [실행별 JSON·필수 검사·독립 QA·AC 최종 판정](IssueEvidence/287.md)을 기준으로 한다. 정식 이미지, 운영 적용·복원, Windows 현장 수용은 실행하지 않았다.

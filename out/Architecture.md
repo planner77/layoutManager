@@ -1,6 +1,6 @@
 ## #287 배포 호스트 검사
 
-`g7-deploy.py`가 기본 구성과 App 상태, #209 engine 결정을 통합한다. 독립 실행 가능한 `g7-upgrade.py`의 observe가 명시 profile과 실제 프로젝트·볼륨·역할·설치 이력을 조회한다. 호스트 간 전달값은 인벤토리 지문 및 engine planId다. helper에서 중지 전 동일 관측을 요구하고 중지 후 App 상태 변화와 writer zero를 확인한다. [설계 및 한계](Issue287.md). 앱·DB schema·registry에는 변경이 없다.
+`g7-deploy.py`가 기본 구성과 App 상태, #209 engine 결정을 통합한다. 독립 실행 가능한 `g7-upgrade.py`의 observe가 명시 profile과 실제 프로젝트·볼륨·역할·설치 이력을 조회한다. 호스트 간 전달값은 인벤토리 지문 및 engine planId다. helper에서 중지 전 동일 관측을 요구하고 중지 후 App 상태 변화와 writer zero를 확인한다. [설계 및 한계](Issue287.md). 최초 호스트 수정 후 0.64.5 출고에 기존 DB schema의 COMPATIBLE edge 한 개를 등록했다.
 
 ## Codex 워크플로 설계 진입점
 

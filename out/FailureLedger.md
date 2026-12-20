@@ -4400,3 +4400,57 @@ WSL2 내부의 8300 상태 응답을 Windows 접근 가능 근거로 사용했�
 - [최종 실행과 AC 판정](IssueEvidence/287.md) `issue-287-20261220T141651-a026ba2ca50c`는 8b821f8에서 처음부터 다시 실행해 필수 24/24 PASS, stale=false를 확인했다. 앞선 두 FAIL과 중단 기록은 보존한다. 두 차례 검토의 지적은 93201bd와 8b821f8에서 보완했다. g7-policy 14건, g7-upgrade-policy 19건과 g7-compose에서 정지 Worker, 계획 변경, 연속 이관 차단, 직접 실행과 사후 관측 실패 회귀를 확인했다.
 - LM287-PREP-01은 전체 checkout 및 lock 설치와 15개 Markdown 검사로 재검증했다. LM286-SELECT-01은 cli-contract 31건, workflow-contract 10건, manifest와 실제 24개 명령·로그 해시 대조로 확인했다. LM286-WIN-01은 호스트별 포트 정책을 유지하고 격리 시험에 임시 loopback 포트를 사용했다. Windows 현장 재시험은 미실행이다.
 - TC-211-P2는 실제 helper 필터와 두 등록 경로, #283은 profile 누락·외부 writer·정지 응답 불확실성과 복원/손상 거부, #218은 비루트 이미지와 가변 이관 경로·실행별 출력 분리·새 세션 원본 GET 0을 회귀로 확인했다.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T210833-f2dccda0bab7` · `affected-integration` · `FAIL` · code `1` · module `affected-integration` · cause UNKNOWN · fix pending fingerprint `fa3c929edf9276d2ffb19b95b20be98d173a27bb11b356cf7ae616d8ea099329` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T210833-f2dccda0bab7` · `worker-release-contract` · `NOT RUN` · code `None` · module `worker-release-contract` · cause UNKNOWN · fix pending fingerprint `fa3c929edf9276d2ffb19b95b20be98d173a27bb11b356cf7ae616d8ea099329` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T210833-f2dccda0bab7` · `cli-contract` · `NOT RUN` · code `None` · module `cli-contract` · cause UNKNOWN · fix pending fingerprint `fa3c929edf9276d2ffb19b95b20be98d173a27bb11b356cf7ae616d8ea099329` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T210833-f2dccda0bab7` · `workflow-contract` · `NOT RUN` · code `None` · module `workflow-contract` · cause UNKNOWN · fix pending fingerprint `fa3c929edf9276d2ffb19b95b20be98d173a27bb11b356cf7ae616d8ea099329` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T210833-f2dccda0bab7` · `release-local-contract` · `NOT RUN` · code `None` · module `release-local-contract` · cause UNKNOWN · fix pending fingerprint `fa3c929edf9276d2ffb19b95b20be98d173a27bb11b356cf7ae616d8ea099329` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T210833-f2dccda0bab7` · `recovery-contract` · `NOT RUN` · code `None` · module `recovery-contract` · cause UNKNOWN · fix pending fingerprint `fa3c929edf9276d2ffb19b95b20be98d173a27bb11b356cf7ae616d8ea099329` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T210833-f2dccda0bab7` · `build` · `NOT RUN` · code `None` · module `build` · cause UNKNOWN · fix pending fingerprint `fa3c929edf9276d2ffb19b95b20be98d173a27bb11b356cf7ae616d8ea099329` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T210833-f2dccda0bab7` · `g7-browser` · `NOT RUN` · code `None` · module `g7-browser` · cause UNKNOWN · fix pending fingerprint `fa3c929edf9276d2ffb19b95b20be98d173a27bb11b356cf7ae616d8ea099329` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T210833-f2dccda0bab7` · `master-migration-browser` · `NOT RUN` · code `None` · module `master-migration-browser` · cause UNKNOWN · fix pending fingerprint `fa3c929edf9276d2ffb19b95b20be98d173a27bb11b356cf7ae616d8ea099329` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T210833-f2dccda0bab7` · `scene-browser` · `NOT RUN` · code `None` · module `scene-browser` · cause UNKNOWN · fix pending fingerprint `fa3c929edf9276d2ffb19b95b20be98d173a27bb11b356cf7ae616d8ea099329` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T210833-f2dccda0bab7` · `affected-browser` · `NOT RUN` · code `None` · module `affected-browser` · cause UNKNOWN · fix pending fingerprint `fa3c929edf9276d2ffb19b95b20be98d173a27bb11b356cf7ae616d8ea099329` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T210833-f2dccda0bab7` · `app-smoke` · `NOT RUN` · code `None` · module `app-smoke` · cause UNKNOWN · fix pending fingerprint `fa3c929edf9276d2ffb19b95b20be98d173a27bb11b356cf7ae616d8ea099329` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T210833-f2dccda0bab7` · `g7-policy` · `NOT RUN` · code `None` · module `g7-policy` · cause UNKNOWN · fix pending fingerprint `fa3c929edf9276d2ffb19b95b20be98d173a27bb11b356cf7ae616d8ea099329` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T210833-f2dccda0bab7` · `g7-upgrade-policy` · `NOT RUN` · code `None` · module `g7-upgrade-policy` · cause UNKNOWN · fix pending fingerprint `fa3c929edf9276d2ffb19b95b20be98d173a27bb11b356cf7ae616d8ea099329` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T210833-f2dccda0bab7` · `oci-negative` · `NOT RUN` · code `None` · module `oci-negative` · cause UNKNOWN · fix pending fingerprint `fa3c929edf9276d2ffb19b95b20be98d173a27bb11b356cf7ae616d8ea099329` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T210833-f2dccda0bab7` · `docker-roles` · `NOT RUN` · code `None` · module `docker-roles` · cause UNKNOWN · fix pending fingerprint `fa3c929edf9276d2ffb19b95b20be98d173a27bb11b356cf7ae616d8ea099329` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T210833-f2dccda0bab7` · `g7-compose` · `NOT RUN` · code `None` · module `g7-compose` · cause UNKNOWN · fix pending fingerprint `fa3c929edf9276d2ffb19b95b20be98d173a27bb11b356cf7ae616d8ea099329` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T210833-f2dccda0bab7` · `recovery-docker` · `NOT RUN` · code `None` · module `recovery-docker` · cause UNKNOWN · fix pending fingerprint `fa3c929edf9276d2ffb19b95b20be98d173a27bb11b356cf7ae616d8ea099329` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T210833-f2dccda0bab7` · `scene-worker-integration` · `NOT RUN` · code `None` · module `scene-worker-integration` · cause UNKNOWN · fix pending fingerprint `fa3c929edf9276d2ffb19b95b20be98d173a27bb11b356cf7ae616d8ea099329` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T210833-f2dccda0bab7` · `scene-worker-oci` · `NOT RUN` · code `None` · module `scene-worker-oci` · cause UNKNOWN · fix pending fingerprint `fa3c929edf9276d2ffb19b95b20be98d173a27bb11b356cf7ae616d8ea099329` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T210833-f2dccda0bab7` · `scene-http-oci-viewer` · `NOT RUN` · code `None` · module `scene-http-oci-viewer` · cause UNKNOWN · fix pending fingerprint `fa3c929edf9276d2ffb19b95b20be98d173a27bb11b356cf7ae616d8ea099329` · retest pending.
+
+### #287 · TC-0645 · 잠금 모드 합성 fixture 회귀
+
+`issue-287-20261220T210833-f2dccda0bab7`의 affected-integration 1건 실패 후 20건은 NOT RUN이다. #153의 잘못된 권한 0644 음성 시험이 runner의 umask 077에서 실제 0600으로 생성되어 예상 예외가 없었다. 과거 #201과 동일한 환경 조건을 임시 파일로 재현했다. 기본 umask 022에서 실제 0644를 확인했다. 비공개 산출물의 전용 0700 경로와 파일 권한은 유지하고 원래 환경에서 전체를 재검증한다. 코드와 안전 검사 변경은 없다.
+
+- [TC-0645 1~3 재검사](IssueEvidence/287.md)에서 동일 54311c3과 최초 기준으로 022 환경 전체를 재실행했다. `issue-287-20261220T211316-1964a53c6f87` 25/25 및 `issue-282-20261220T213327-46b4b82ab558` 26/26이 통과했다. 기존 077 실패와 NOT RUN을 유지한다. I201-RELEASE-DOCKER-MIGRATION-MODE 회귀를 위해 archive의 migration 경로 0755와 비루트 세 역할 이관을 확인했다.
+
+### LM287-STOP-01 · 운영 전환 중 정지 응답 확인 · 2026-12-21 KST
+
+#283의 정지 응답 유실과 같은 부분 실행 위험이다. 운영용 일회 전환 스크립트가 Docker stop 성공 시 stdout 전체가 ID와 같다고 가정해 App 중지 직후 HALT했다. 원본 App은 실제 exited, Worker는 running이었다. 명령을 반복하지 않고 기존 컨테이너 ID·이미지·볼륨과 종료 상태를 대조했다. App exit 143, OOM 및 Engine 오류 없음, Worker IDLE을 확인했다. Worker도 한 번만 중지하고 실제 상태를 재확인했다. 신규 쓰기 유입 및 큐·실행·재시도 작업이 없는 상태에서만 복구점을 생성했다.
+
+후속 전환은 명령의 종료 코드와 정확한 기존 ID의 inspect 결과를 함께 확인한다. 응답만 보고 성공·실패를 추정하거나 재요청하지 않는다. 기존 g7-upgrade-policy, recovery-docker의 lost ACK 시험과 [실제 동결 및 전환](IssueEvidence/287.md)을 함께 본다. 제품 CLI 변경은 없다.

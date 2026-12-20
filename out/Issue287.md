@@ -2,6 +2,10 @@
 
 2026-12-20 · **호스트 구현 및 검증 계약** · [Issue #287](https://github.com/planner77/layoutManager/issues/287) · [Epic #285](https://github.com/planner77/layoutManager/issues/285) · 기준 main `f2860f8d4935aec043aed08bc843faf7cead8096` / 0.64.4. 이미지 출고 source는 `dd65290640ac73a964ea1f8b26fbfe40fb7ce201`이며 main과 동일하다고 가정하지 않는다. 마지막 로컬 운영 기록은 0.64.3, 0.64.4의 실제 운영 전환은 미실행이다. [#286 증거](IssueEvidence/286.md), [운영자 안내](Issue287Operator.md).
 
+## 0.64.5 인수 · 2026-12-21
+
+최초 호스트 수정은 앱 버전을 유지했다. 이후 Owner 요청으로 0.64.5 PATCH를 출고하고 로컬 복원본에 적용했다. [실행과 독립 검토](IssueEvidence/287.md), [운영 상태 조회](Operation.md)를 우선한다. 아래 최초 버전·출고 상태는 해당 단계의 기록이다.
+
 ## 구현 반영 · 최초 base a773f07707bca4159af50290795c4937372636d5
 
 - WP1~2는 g7-upgrade.py의 configuration, release, container_list, observe와 g7-deploy.py의 inspect, build_plan, apply에서 구현했다. 기존 _foreign_attachments와 분리된 App 판정을 단일 관측으로 통합했다. profile은 기본 config의 서비스 포함 여부로 확인한다. 등록 manifest와 같은 installId의 마지막 완료 이력으로 직전 릴리스를 판정한다. manifest 교체 직후 HOLD라면 동일 설치의 중단 journal을 복원 식별에만 쓴다.

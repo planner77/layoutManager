@@ -556,16 +556,20 @@ class FakeHTTP:
 
 
 class ReleaseLocalTests(unittest.TestCase):
-    def test_latest_is_pinned_to_0644_app_and_rejects_previous_alias(self):
-        published = 'sha256:44c071e44ade40757676d11b9ecf15bbb720d5b5f17971f5c832b1e5e0ef9e4e'
+    def test_latest_is_pinned_to_0645_app_and_rejects_previous_alias(self):
+        published = 'sha256:beae8c6f31edaa4251cf14bc715ba36a0cfc06d576416bfb870a812c65de8f9a'
         self.assertEqual(release.BASELINE['latest'], published)
         observed = dict(release.BASELINE)
         client = mock.Mock(allowed_tags=set(observed))
         client.manifest.side_effect = lambda ref: {'digest': observed[ref]}
         self.assertEqual(registry.check_baseline(client, release.BASELINE), observed)
-        observed['latest'] = 'sha256:afef281d5e00f8016893ae46de9b6205941a48200dea1d5176aa195e0c152d5c'
-        with self.assertRaisesRegex(registry.Blocked, 'BASELINE_DRIFT'):
-            registry.check_baseline(client, release.BASELINE)
+        for wrong in ('sha256:44c071e44ade40757676d11b9ecf15bbb720d5b5f17971f5c832b1e5e0ef9e4e',
+                      'sha256:afef281d5e00f8016893ae46de9b6205941a48200dea1d5176aa195e0c152d5c',
+                      'sha256:90a9ca3420e6a0a2f06e87e959f2572e473b31980854643fc634081fb578d840',
+                      'sha256:c84304dea210260891419d2ddc453852d00fbea1ce58820ae1da0044bb9022bc'):
+            observed['latest'] = wrong
+            with self.subTest(digest=wrong), self.assertRaisesRegex(registry.Blocked, 'BASELINE_DRIFT'):
+                registry.check_baseline(client, release.BASELINE)
 
     def test_shared_blob_uses_inherited_transport_with_each_role_path(self):
         class UploadHTTP(FakeHTTP):

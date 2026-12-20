@@ -34,7 +34,7 @@ ROLES = {'app': ('runtime', 'app'), 'migrator': ('migrator', 'migrator'),
 BASELINE = {'0.61.0': 'sha256:c4f8b576278067d990856c4f908a32982f8cbe0d2b1e96969a428472456d19ba',
             '0.61.0-migrate': 'sha256:cc40e88172685694306686d521e439ecb058a1a79267ab862a6ddbf5ebf74269',
             '0.61.0-cpu-worker': 'sha256:b97a58c964af766ad7fa9b4b2c7b5db526cf3e55faeb371f7444fd42aefed92b',
-            'latest': 'sha256:44c071e44ade40757676d11b9ecf15bbb720d5b5f17971f5c832b1e5e0ef9e4e'}
+            'latest': 'sha256:beae8c6f31edaa4251cf14bc715ba36a0cfc06d576416bfb870a812c65de8f9a'}
 HEX40 = re.compile(r'[a-f0-9]{40}\Z')
 HEX64 = re.compile(r'[a-f0-9]{64}\Z')
 VERSION = re.compile(r'0\.(?:[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z')
