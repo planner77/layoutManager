@@ -1,6 +1,6 @@
 ## 0.64.4 로컬 운영 전환 방안
 
-현재 0.64.3 서비스를 유지한다. 새 버전 게시만으로 운영 컨테이너나 데이터를 바꾸지 않는다. 실제 전환은 별도 승인 후 다음 순서로 진행한다.
+[정식 이미지 0.64.4](IssueEvidence/286.md)는 게시되었으며 현재 0.64.3 서비스를 유지한다. 새 버전 게시만으로 운영 컨테이너나 데이터를 바꾸지 않는다. 실제 전환은 별도 승인 후 다음 순서로 진행한다.
 
 1. [출고 기록](IssueEvidence/286.md)의 정식 App·Migrator·CPU Worker 세 digest를 원격과 대조하고 모두 정확한 digest로 고정한다. latest는 운영 설정에 쓰지 않는다. 현행 설정을 별도로 보존하고 새 환경 파일에 아래 18300 포트와 두 origin을 함께 적용한다.
 2. 쓰기 중단과 모든 writer 확인 후 [복구 절차](Issue283.md)에 따라 동일 시점 DB·CAD·Scene·G7·설정·이미지를 암호화해 보존한다. 격리된 새 볼륨에서 DB 무결성·FK·파일 해시와 0.64.3 → 0.64.4 단일 호환 단계를 확인한다. 스키마 변경이 요구되면 중단한다.
@@ -95,7 +95,7 @@ DB와 WAL/SHM·CAD·Scene·G7 및 private 설정을 한 복구점에 결합하�
 
 Git archive와 출고 로그를 접근 제한된 작업 폴더에 둔다. #201에서는 추출 프로세스의 umask 077이 이미지의 Prisma 디렉터리를 0700으로 만들어 UID 10001의 legacy deploy가 실패했다. 재시험은 비공개 상위 폴더를 유지하고 archive 추출을 umask 022로 실행했다. 이전 빌드의 디렉터리 mode가 재사용되면 관련 BuildKit stage만 새로 빌드한다. 새 이미지에서 UID 10001의 migration 읽기와 fresh legacy deploy/backfill, G7 clone 이관을 각각 확인한다. [원인과 재시험](IssueEvidence/201.md#첫-정확-후보-release-manifest-실패)
 
-정확 source를 동결한 뒤 로컬 검증기를 `--profile release --recovery-input <private283proof> --private-run-dir <absolute-ignored-data-directory>`로 실행한다. `--base`에는 실제 분석 기준 SHA를, `--issue`에는 해당 Issue를 지정한다. 변경 영향에 따라 `--risk db --risk auth --risk scene --risk worker` 등을 추가한다. 이 모드는 실제 실행 로그와 hash가 있는 private JSON을 만들고 tracked MD는 쓰지 않는다. 공개 요약은 게시 source와 혼동하지 않도록 후속 문서 기록으로 분리한다.
+정확 source를 동결한 뒤 로컬 검증기를 `--issue 282 --profile release --recovery-input <private283proof> --private-run-dir <absolute-ignored-data-directory>`로 실행한다. `--base`에는 최초 분석 기준 SHA를 지정한다. 구현 인수는 작업 이슈 번호로 실행한다. 출고 전용 영수증에는 `--issue 282`가 필요하다. 다른 번호로 실행해 `VERIFY_RUN_STATUS`가 발생하면 올바른 번호로 다시 실행한다. 변경 영향에 따라 `--risk db --risk auth --risk scene --risk worker` 등을 추가한다. 이 모드는 실제 실행 로그와 hash가 있는 private JSON을 만들고 tracked MD는 쓰지 않는다. 공개 요약은 게시 source와 혼동하지 않도록 후속 문서 기록으로 분리한다.
 
 출고 사전 검사에는 검증 시작 전에 별도 기록한 40자리 기준 SHA를 `--base "$base"`로 전달한다. 후보 HEAD나 영수증에서 역으로 가져온 값으로 대체하지 않는다. 검증기가 생성한 파일명과 실행별 로그 디렉터리를 유지한다. `VERIFY_RUN_SOURCE`면 최초 기준과 변경 경로를, `VERIFY_RUN_ID` 또는 `VERIFY_LOG_PATH`면 원래 파일명과 실행별 로그 위치를 확인한다. 출처가 불분명하면 전체 검증을 다시 수행한다. 이전 사전 검사에 기준 SHA가 없으면 새 사전 검사가 필요하다. 실행별 로그의 `receipt.sha256`은 비공개 출고 영수증 원본 전체를 대조하는 값이다. `VERIFY_RUN_DIGEST`가 나오면 JSON을 재저장하거나 해시 파일을 다시 만들어 맞추지 않는다. 원래 실행 디렉터리와 원본 파일을 확인하고 증거가 불완전하면 새 release 검증을 수행한다.
 

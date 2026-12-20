@@ -547,14 +547,14 @@ class FakeHTTP:
 
 
 class ReleaseLocalTests(unittest.TestCase):
-    def test_latest_is_pinned_to_0643_app_and_rejects_previous_alias(self):
-        published = 'sha256:afef281d5e00f8016893ae46de9b6205941a48200dea1d5176aa195e0c152d5c'
+    def test_latest_is_pinned_to_0644_app_and_rejects_previous_alias(self):
+        published = 'sha256:44c071e44ade40757676d11b9ecf15bbb720d5b5f17971f5c832b1e5e0ef9e4e'
         self.assertEqual(release.BASELINE['latest'], published)
         observed = dict(release.BASELINE)
         client = mock.Mock(allowed_tags=set(observed))
         client.manifest.side_effect = lambda ref: {'digest': observed[ref]}
         self.assertEqual(registry.check_baseline(client, release.BASELINE), observed)
-        observed['latest'] = 'sha256:c5d133a0335d3f8391f499880a3e8d38e197375b3cc298118e2701f2796aaf2c'
+        observed['latest'] = 'sha256:afef281d5e00f8016893ae46de9b6205941a48200dea1d5176aa195e0c152d5c'
         with self.assertRaisesRegex(registry.Blocked, 'BASELINE_DRIFT'):
             registry.check_baseline(client, release.BASELINE)
 
