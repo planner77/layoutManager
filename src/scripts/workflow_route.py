@@ -45,7 +45,7 @@ def route(*, paths, declared, mode, approved_pilot, independent_available, alrea
                 and role in VISUAL_ROLES
                 or reason == "diagnosis" and failures >= 2 and role == "architect"
                 or reason == "complex" and role == "architect" and risk in {"R2", "R3"})
-    if (available_slots > len(roles) and approved_pilot and eligible and not shared_state
+    if (not blocked and available_slots > len(roles) and approved_pilot and eligible and not shared_state
             and (distinct_work or reason in {"diagnosis", "complex"})):
         roles.append(role)
     return {"risk": risk, "mode": mode, "pilotApproved": approved_pilot,
@@ -53,7 +53,7 @@ def route(*, paths, declared, mode, approved_pilot, independent_available, alrea
             "rolePlan": roles, "reviewRequired": required, "acceptanceBlockedWithoutIndependentReview": required,
             "reviewUnavailable": blocked, "useLegacySequence": not approved_pilot,
             "concurrentSubagentCap": 2, "createdSubagentCap": limit, "depthCap": 1,
-            "executionBoundary": "separate-hard-off-cli" if roles else "no-spawn",
+            "executionBoundary": ("builtin" if approved_pilot else "separate-hard-off-cli") if roles else "no-spawn",
             "status": "BLOCKED" if blocked else "PLAN"}
 
 
