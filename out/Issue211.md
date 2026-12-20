@@ -1,6 +1,7 @@
-## #287 후속 설계 (2026-12-20 · 구현 전)
+## #287 호스트 검사 보완 · 2026-12-20
 
-CPU Worker 인벤토리·승인 지문·writer 차단을 [Issue287](Issue287.md)에서 보완한다. 아래 pair 중심 계약은 기존 역사 및 보존할 경계이며 #287 완료 전 새 동작을 제공한다고 가정하지 않는다. [운영자 준비 안내](Issue287Operator.md).
+[상태와 운영 명령](Issue287Operator.md) 및 [역할별 검사](Issue287.md)를 적용한다. 기존 pair·engine planId 계약에 profile·승인 digest·실제 연결 지문을 추가했다. 아래 이전 버전의 pair 전용 예시와 과거 registry 설명은 당시 기록이다. 실행 중 Worker가 있으면 동일 릴리스 App NOOP만 허용한다.
+
 
 ## PR #213 CI #436 후속 보완 (2026-11-02)
 

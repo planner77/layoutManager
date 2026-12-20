@@ -1,12 +1,15 @@
-# Issue #211: use python3 src/scripts/g7-deploy.py .env status/plan/execute/start.
-# Bare Compose up --pull always below is ONLY for a NEW empty install or a
-# separately verified SAME-release restart. It is NEVER an upgrade command.
-# Do not delete/reassign a previous Greenfield volume or bypass #209 gates.
-# Issue #109: ONE ordinary Compose command installs an empty G7 database.
-# Established marked installations use #209 registered upgrades via g7-upgrade.py.
-# Unmarked/legacy volumes are never adopted, reset, or deleted.
-# docker compose --env-file .env -f src/docker-compose.yml up -d --pull always
+# #287 운영 절차는 out/Issue287Operator.md 참고. 전체 up 금지. status/plan은 Worker를 시작하지 않는다.
 name: cad-layout-viewer
+
+# 승인된 기존 tag의 digest 대조 및 이전 Worker 확인용. 컨테이너에 전달하지 않는다.
+x-g7-approved:
+  target:
+    app: "${G7_APP_PIN:-}"
+    migrate: "${G7_MIGRATOR_PIN:-}"
+  previous:
+    app: "${G7_PREVIOUS_APP_PIN:-}"
+    migrate: "${G7_PREVIOUS_MIGRATOR_PIN:-}"
+    cpu-worker: "${G7_PREVIOUS_WORKER_PIN:-}"
 
 x-g7-identity: &g7-identity
   G7_GREENFIELD_MODE: "true"
@@ -98,7 +101,7 @@ services:
         max-size: "10m"
         max-file: "5"
 
-  # #225/B2-B: opt-in only after 0.61.0 approval and exact image-pair checks.
+  # #287 두 SCENE 플래그와 profile, 세 이미지 승인 후에만 별도 명시 실행한다.
   # The Worker has NO HTTP port and NO external network. Do not scale >1.
   cpu-worker:
     profiles: ["scene-cpu-worker"]

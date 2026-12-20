@@ -6,6 +6,7 @@ metadata, not a signature/provenance service. Only trusted, previously pulled
 images may be used. Runtime images are never pulled or published by this tool.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -30,7 +31,6 @@ def inspect_pair(app_ref, migrator_ref, source, inspect):
     if not re.fullmatch(r"[a-f0-9]{40}", source):
         raise Blocked("G7_UPGRADE_SOURCE_REQUIRED")
     app, migrator = inspect(app_ref), inspect(migrator_ref)
-    repository = lambda ref: ref.split("@")[0].rsplit(":", 1)[0] if ":" in ref.split("@")[0].split("/")[-1] else ref.split("@")[0]
     if repository(app_ref) != repository(migrator_ref) or app["Id"] == migrator["Id"]:
         raise Blocked("G7_UPGRADE_PAIR_MISMATCH")
     version = None
@@ -61,6 +61,324 @@ def inspect_pair(app_ref, migrator_ref, source, inspect):
 
 
 
+# #287. Keep the read-only guard in this standalone helper. The frontend loads
+# this file and passes the digest of its observation back across the process boundary.
+PROFILE = "scene-cpu-worker"
+WORKER = "cpu-worker"
+ROLES = {"app": "app", "migrate": "migrator", WORKER: WORKER}
+FLAGS = ("SCENE_AUTO_BUILD_ENABLED", "SCENE_CPU_WORKER_ENABLED")
+IDENTITY = ("G7_DEPLOY_APP_IMAGE", "G7_DEPLOY_MIGRATOR_IMAGE", "G7_RELEASE_SOURCE_COMMIT",
+            "G7_GREENFIELD_MODE", "G7_GREENFIELD_AUTOMATED", "DATABASE_URL",
+            "CAD_STORAGE_BACKEND", "CAD_STORAGE_PATH")
+SHA = r"sha256:[a-f0-9]{64}"
+VERSION = r"0\.\d+\.\d+"
+
+
+def require(condition, code):
+    if not condition:
+        raise Blocked("G7_DEPLOY_" + code)
+
+
+def fingerprint(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def repository(ref):
+    name = ref.split("@")[0]
+    return name.rsplit(":", 1)[0] if ":" in name.split("/")[-1] else name
+
+
+def isolation(service):
+    require(service.get("profiles") == [PROFILE] and service.get("network_mode") == "none"
+            and service.get("read_only") is True and service.get("init") is True
+            and service.get("cap_drop") == ["ALL"] and not service.get("cap_add")
+            and not service.get("privileged") and not service.get("ports")
+            and "no-new-privileges:true" in service.get("security_opt", [])
+            and service.get("restart") == "on-failure:3"
+            and 0 < int(service["mem_limit"]) <= 768 * 1024 ** 2
+            and 0 < int(service["pids_limit"]) <= 64 and 0 < float(service["cpus"]) <= 1,
+            "WORKER_ISOLATION")
+
+
+def configuration(compose, config, runner):
+    declared = json.loads(runner(compose + ["--profile", PROFILE, "config", "--format", "json"]).stdout)
+    services = declared["services"]
+    active = WORKER in config["services"]
+    expected = dict(services)
+    if not active:
+        expected.pop(WORKER)
+    require(set(services) == set(ROLES) and config == {**declared, "services": expected},
+            "PROFILE_DRIFT")
+    app, migrate, worker = (services[s] for s in ROLES)
+    isolation(worker)
+    require(set(app.get("depends_on", {})) == {"migrate"} and not migrate.get("depends_on")
+            and app["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
+            and migrate.get("entrypoint") == ["node", "--import", "tsx", "scripts/g7-greenfield.ts"]
+            and migrate.get("command") == ["auto"]
+            and not any(s.get(k) for s in (app, worker) for k in ("command", "entrypoint", "user")),
+            "ROLE_COMMAND_MISMATCH")
+    env = migrate["environment"]
+    source = migrate["volumes"][0]["source"]
+    for svc in services.values():
+        mounts = svc["volumes"]
+        require(len(mounts) == 1 and mounts[0]["type"] == "volume" and mounts[0]["target"] == "/data"
+                and mounts[0]["source"] == source and not mounts[0].get("read_only")
+                and not svc.get("volumes_from"), "VOLUME_MISMATCH")
+        require(svc.get("scale", 1) == svc.get("deploy", {}).get("replicas", 1) == 1,
+                "REPLICA_CONFLICT")
+        require(all(svc["environment"][k] == env[k] for k in IDENTITY), "CONFIG_MISMATCH")
+    require(env["DATABASE_URL"] == "file:/data/db/cad.sqlite" and env["CAD_STORAGE_PATH"] == "/data/cad"
+            and declared["volumes"][source].get("driver", "local") == "local"
+            and not declared["volumes"][source].get("driver_opts"), "VOLUME_MISMATCH")
+    values = {svc["environment"].get(k) for svc in (app, worker) for k in FLAGS}
+    enabled = values == {"true"}
+    mismatch = (values not in ({"true"}, {"false"}) or enabled != active or
+                any(not app["environment"].get(k) or app["environment"][k] != worker["environment"].get(k)
+                    for k in ("G7_RUNTIME_ORIGIN", "G7_RUNTIME_ALLOW_HTTP")))
+    return declared, active, enabled, mismatch
+
+
+def installations(volume, image, runner):
+    # G7 private files only. Do not emit their contents or follow symlinks.
+    script = """
+const fs=require('node:fs');
+if(!fs.readdirSync('/data').length)process.stdout.write('{}');
+else {
+ const root='/data/db/';
+ if(!fs.lstatSync(root.slice(0,-1)).isDirectory())throw Error();
+ function read(file){
+  const s=fs.lstatSync(root+file);
+  if(!s.isFile()||s.nlink!==1||s.uid!==process.getuid()||(s.mode&63)||s.size>1048576)throw Error();
+  return JSON.parse(fs.readFileSync(root+file));
+ }
+ const current=read('g7-install.json');
+ const history=fs.existsSync(root+'g7-upgrade-history.json')?read('g7-upgrade-history.json'):[];
+ if(!Array.isArray(history)||history.length>32)throw Error();
+ const interrupted=(fs.existsSync(root+'g7-runtime-hold.json')||fs.existsSync(root+'g7-upgrade.lock'))
+   &&fs.existsSync(root+'g7-upgrade-journal.json')?read('g7-upgrade-journal.json'):null;
+ process.stdout.write(JSON.stringify({current,last:history.at(-1),interrupted}));
+}"""
+    result = runner(["docker", "run", "--rm", "--pull", "never", "--network", "none", "--read-only",
+                     "--mount", "type=volume,source=" + volume + ",target=/data,readonly,volume-nocopy",
+                     "--entrypoint", "node", image, "-e", script])
+    data = json.loads(result.stdout)
+    current, last = data.get("current"), data.get("last")
+    if data.get("interrupted"):
+        # After the manifest commit the last COMPLETE entry can still be
+        # older. Only the same installation's in-flight journal can bridge it.
+        journal = data["interrupted"]
+        if {**journal["target"], "installId": journal["installId"]} == current:
+            last = journal
+    if last:
+        require((last is data.get("interrupted") or last["phase"] == "COMPLETE") and last["installId"] == current["installId"]
+                == last["source"]["installId"] and {**last["target"], "installId": last["installId"]} == current
+                and last["source"]["version"] != current["version"], "HISTORY_MISMATCH")
+    return current, last and last["source"]
+
+
+def image_reader(runner):
+    cache = {}
+
+    def inspect(ref):
+        require(isinstance(ref, str) and re.fullmatch(r"[a-z0-9][a-z0-9./:_@-]+", ref), "IMAGE_UNAVAILABLE")
+        if ref not in cache:
+            result = json.loads(runner(["docker", "image", "inspect", ref]).stdout)
+            require(len(result) == 1, "IMAGE_UNAVAILABLE")
+            cache[ref] = result[0]
+        return cache[ref]
+    return inspect
+
+
+def pinned(ref, pin, repo, inspect):
+    # A digest in an approved reference is a manifest, never the config ID.
+    require(repository(ref) == repo and repository(pin) == repo and
+            re.fullmatch(r"[^@]+@" + SHA, pin), "DIGEST_REQUIRED")
+    canonical = repo + "@" + pin.split("@")[1]
+    image = inspect(ref)
+    require(canonical in (image.get("RepoDigests") or []) and inspect(canonical)["Id"] == image["Id"]
+            and ("@" not in ref or ref.split("@")[1] == pin.split("@")[1]), "DIGEST_MISMATCH")
+    return image["Id"]
+
+
+def release(identity, worker_ref, repo, pins, inspect):
+    app, migrate = identity["appImage"], identity["migratorImage"]
+    source = identity["sourceCommit"]
+    if not source and re.fullmatch(r"0\.(5[6-9]|60)\.\d+", identity["version"]):
+        source = inspect(app)["Config"]["Labels"]["org.opencontainers.image.revision"]
+    inspect_pair(app, migrate, source, inspect)
+    version = inspect(app)["Config"]["Labels"]["org.opencontainers.image.version"]
+    require(version == identity.get("version", version), "INSTALL_MISMATCH")
+    ids = {s: pinned(ref, ref if "@" in ref else pins.get(s, ""), repo, inspect)
+           for s, ref in (("app", app), ("migrate", migrate))}
+    if worker_ref:
+        image = inspect(worker_ref)
+        labels = image["Config"]["Labels"]
+        require(image["Os"] == "linux" and image["Architecture"] == "amd64"
+                and re.fullmatch(SHA, image["Id"]) and labels["com.planner77.g7.image-role"] == WORKER
+                and labels["org.opencontainers.image.source"] == "https://github.com/planner77/layoutManager"
+                and labels["org.opencontainers.image.revision"] == source
+                and labels["org.opencontainers.image.version"] == version
+                and re.fullmatch(re.escape(repo) + r"(:v?" + re.escape(version) + "-cpu-worker)?@" + SHA,
+                                 worker_ref), "WORKER_IMAGE_MISMATCH")
+        ids[WORKER] = pinned(worker_ref, worker_ref, repo, inspect)
+    require(len(set(ids.values())) == len(ids), "IMAGE_MISMATCH")
+    return dict(version=version, source=source, ids=ids, app=app, migrate=migrate, worker=worker_ref)
+
+
+def container_list(compose, declared, volume, runner):
+    project = declared["name"]
+    require(re.fullmatch(r"[a-z0-9][a-z0-9_-]*", project), "PROJECT_CONFLICT")
+
+    def ids(argv):
+        rows = runner(argv).stdout.splitlines()
+        require(all(re.fullmatch(r"[0-9a-f]{12,64}", row) for row in rows), "CONTAINER_INVALID")
+        return set(rows)
+
+    ps = ["docker", "ps", "--all", "--quiet", "--no-trunc", "--filter"]
+    attached = ids(ps + ["volume=" + volume])
+    members = ids(ps + ["label=com.docker.compose.project=" + project])
+    require(attached == members, "VOLUME_FOREIGN")
+    found = {}
+    for service in ROLES:
+        matches = ids(compose + ["--profile", PROFILE, "ps", "--all", "--quiet", service])
+        require(len(matches) <= 1, "REPLICA_CONFLICT")
+        name = declared["services"][service].get("container_name")
+        if name:
+            require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", name), "CONTAINER_NAME_CONFLICT")
+            require(ids(ps + ["name=^/" + re.escape(name) + "$"]) == matches, "CONTAINER_NAME_CONFLICT")
+        if matches:
+            cid = matches.pop()
+            require(cid in attached and cid not in found, "VOLUME_MISMATCH")
+            found[cid] = service
+    require(set(found) == attached, "VOLUME_FOREIGN")
+    result = {}
+    for cid, service in sorted(found.items()):
+        rows = json.loads(runner(["docker", "container", "inspect", cid]).stdout)
+        require(len(rows) == 1 and rows[0]["Id"] == cid, "CONTAINER_CHANGED")
+        c = rows[0]
+        labels = c["Config"]["Labels"]
+        name = declared["services"][service].get("container_name")
+        require(labels["com.docker.compose.project"] == project and labels["com.docker.compose.service"] == service
+                and labels.get("com.docker.compose.oneoff", "").lower() == "false"
+                and labels.get("com.docker.compose.container-number") == "1"
+                and (not name or c["Name"] == "/" + name), "VOLUME_FOREIGN")
+        mounts = c["Mounts"]
+        require(len(mounts) == 1 and mounts[0]["Destination"] == "/data" and mounts[0]["Type"] == "volume"
+                and mounts[0]["Name"] == volume and mounts[0]["RW"] is True, "VOLUME_MISMATCH")
+        state = c["State"]
+        require(state["Status"] in ("running", "created", "exited")
+                and state["Running"] is (state["Status"] == "running")
+                and all(state[k] is False for k in ("Dead", "Restarting", "Paused"))
+                and type(c["RestartCount"]) is int and state["StartedAt"] and state["FinishedAt"],
+                "CONTAINER_STATE_UNKNOWN")
+        if service == WORKER:
+            host = c["HostConfig"]
+            require(host["NetworkMode"] == "none" and host["ReadonlyRootfs"] is True
+                    and host["Init"] is True and host["CapDrop"] == ["ALL"] and not host["CapAdd"]
+                    and not host["Privileged"] and "no-new-privileges:true" in host["SecurityOpt"]
+                    and c["Config"]["User"] in ("cad", "10001", "10001:10001")
+                    and 0 < host["PidsLimit"] <= 64 and 0 < host["Memory"] <= 768 * 1024 ** 2
+                    and 0 < host["NanoCpus"] <= 10**9
+                    and host["RestartPolicy"] == {"Name": "on-failure", "MaximumRetryCount": 3},
+                    "WORKER_ISOLATION")
+        result[service] = c
+    require(attached == ids(ps + ["volume=" + volume]) and members == ids(ps + [
+        "label=com.docker.compose.project=" + project]), "CONTAINER_CHANGED")
+    return result
+
+
+def observe(compose, config, volume, runner):
+    declared, active, enabled, mismatch = configuration(compose, config, runner)
+    services = declared["services"]
+    pins = declared.get("x-g7-approved", {})
+    env = services["migrate"]["environment"]
+    repo = repository(services["app"]["image"])
+    inspect = image_reader(runner)
+    target = release(dict(appImage=services["app"]["image"], migratorImage=services["migrate"]["image"],
+                          sourceCommit=env["G7_RELEASE_SOURCE_COMMIT"]),
+                     services[WORKER]["image"] if enabled and active else None, repo,
+                     pins.get("target", {}), inspect)
+    name = declared["volumes"][services["migrate"]["volumes"][0]["source"]]["name"]
+    if volume is not None:
+        require(volume["Name"] == name and volume["Driver"] == "local" and not volume.get("Options"),
+                "VOLUME_MISMATCH")
+    containers = container_list(compose, declared, name, runner)
+    installed, previous = installations(name, target["ids"]["migrate"], runner) if volume else (None, None)
+    require(installed or not containers, "VOLUME_OCCUPIED")
+    releases = {target["version"]: target}
+    worker = containers.get(WORKER)
+    old_pins = pins.get("previous", {})
+    worker_version = None
+    if worker:
+        worker_version = inspect(worker["Image"])["Config"]["Labels"]["org.opencontainers.image.version"]
+        if worker_version == target["version"] and not target["worker"]:
+            target = releases[worker_version] = release(
+                dict(appImage=target["app"], migratorImage=target["migrate"], sourceCommit=target["source"]),
+                services[WORKER]["image"], repo, pins.get("target", {}), inspect)
+    if installed:
+        if installed["version"] == target["version"]:
+            require(installed["appImage"] == target["app"] and installed["migratorImage"] == target["migrate"]
+                    and installed["sourceCommit"] == target["source"], "INSTALL_MISMATCH")
+        else:
+            releases[installed["version"]] = release(installed, old_pins.get(WORKER) if
+                worker_version == installed["version"] else None, repo, old_pins, inspect)
+
+    inventory = {}
+    for service, c in containers.items():
+        image = inspect(c["Image"])
+        version = image["Config"]["Labels"]["org.opencontainers.image.version"]
+        running = c["State"]["Running"]
+        if version not in releases and previous and version == previous["version"] and not running:
+            releases[version] = release(previous, old_pins.get(WORKER) if worker_version == version else None,
+                                        repo, old_pins, inspect)
+        identity = releases.get(version)
+        require(identity and identity["ids"].get(service) == image["Id"] == c["Image"], "IMAGE_MISMATCH")
+        if running and service == "app":
+            require(version == installed["version"], "APP_IMAGE_MISMATCH")
+        runtime = dict(pair.split("=", 1) for pair in c["Config"]["Env"])
+        expected = {**env, "G7_DEPLOY_APP_IMAGE": identity["app"],
+                    "G7_DEPLOY_MIGRATOR_IMAGE": identity["migrate"], "G7_RELEASE_SOURCE_COMMIT": identity["source"]}
+        require(all(runtime.get(k) == expected[k] for k in IDENTITY), "CONTAINER_IDENTITY")
+        if service != "migrate" and running:
+            mismatch |= any(runtime.get(k) != services[service]["environment"].get(k)
+                            for k in (*FLAGS, "G7_RUNTIME_ORIGIN", "G7_RUNTIME_ALLOW_HTTP"))
+        if service in ("app", WORKER):
+            require(all(c["Config"].get(k) == image["Config"].get(k) for k in ("Cmd", "Entrypoint", "User")),
+                    "ROLE_COMMAND_MISMATCH")
+        else:
+            require(c["Config"]["Entrypoint"] == services[service]["entrypoint"]
+                    and c["Config"]["Cmd"] == services[service]["command"]
+                    and c["Config"]["User"] == image["Config"]["User"], "ROLE_COMMAND_MISMATCH")
+        state = c["State"]
+        inventory[service] = dict(id=c["Id"], name=c["Name"], image=c["Image"], version=version,
+            mounts=c["Mounts"], config=fingerprint(c["Config"]), status=state["Status"], running=running,
+            restarts=c["RestartCount"], started=state["StartedAt"], finished=state["FinishedAt"])
+    app = inventory.get("app", {})
+    health = containers.get("app", {}).get("State", {}).get("Health", {}).get("Status", "UNKNOWN")
+    require(health in ("healthy", "unhealthy", "starting", "UNKNOWN", "none"), "CONTAINER_STATE_UNKNOWN")
+    busy = inventory.get(WORKER, {}).get("running", False)
+    migrating = inventory.get("migrate", {}).get("running", False)
+    noop = app.get("running") and installed["version"] == target["version"] == worker_version
+    mismatch |= busy and not enabled
+    blocked = "CONFIG_MISMATCH" if mismatch else "WRITER_RUNNING" if migrating or (busy and not noop) else None
+    state = ("CONFIG_MISMATCH" if mismatch else "WRITER_RUNNING" if busy and not noop else
+             "RUNNING" if busy else "STALE_STOPPED" if worker and worker_version != installed["version"]
+             else "DISABLED" if not enabled else "STOPPED" if worker else "MISSING")
+    view = dict(desiredWorkerEnabled=enabled, workerProfileActive=active, workerState=state,
+                workerContainerId=worker["Id"] if worker else None, workerImageId=worker["Image"] if worker else None,
+                runningWorkerVersion=worker_version if busy else None, workerVersion=worker_version,
+                targetWorkerImageId=target["ids"].get(WORKER), workerReplicaCount=int(bool(worker)),
+                workerIdentityStatus="VERIFIED" if worker else "ABSENT", workerHealth="NOT_VERIFIED",
+                writerState="WRITER_RUNNING" if busy or migrating else "APP_ONLY" if app.get("running") else "STOPPED")
+    stamp = dict(config=fingerprint(declared), targetVersion=target["version"], active=active,
+                 releases=releases, inventory=inventory,
+                 installed=installed, previous=previous, volume=volume,
+                 env=hashlib.sha256(Path(compose[3]).read_bytes()).hexdigest())
+    return dict(target=target, stamp=stamp, view=view, blocked=blocked,
+                app=dict(containerId=app.get("id"), imageId=app.get("image"), version=app.get("version"),
+                         state=app.get("status", "absent"), health=health))
+
+
 def safe_diagnostic(value):
     """Only explicit scalar fields and bounded, verified registry edge kinds cross stdout.
 
@@ -82,6 +400,16 @@ def safe_diagnostic(value):
                        for step in steps)):
             raise Blocked("G7_UPGRADE_HOST_OUTPUT_INVALID")
         safe["steps"] = steps.copy()
+    patterns = {"planId": r"[0-9a-f]{64}", "planHash": r"[0-9a-f]{64}", "backupId": r"[0-9a-f-]{36}",
+                "from": VERSION, "to": VERSION, "sourceVersion": VERSION, "targetVersion": VERSION}
+    patterns.update(state=r"G7_GREENFIELD_READY|BLOCKED|FRESH_INSTALL|RESTART_SAME_RELEASE|UPGRADE_COMPATIBLE|UPGRADE_MIGRATION_REQUIRED|RESTORE_REQUIRED|RESTORED_ISOLATED",
+                    code=r"G7_[A-Z0-9_]{1,80}", stage=r"auto|plan|status|apply|restore|preflight|arguments",
+                    mode=r"RESTART|UPGRADE|NEW_INSTALL",
+                    phase=r"LOCKED|BACKED_UP|MIGRATED|POSTCHECKED|COMPLETE|RESTORE_REQUIRED|FAILED_PREWRITE",
+                    nextAction=r"VERIFY_RECOVERY_SET_AND_RESTORE_ISOLATED|CHECK_BACKUP_PREREQUISITES|REVIEW_PLAN_AND_APPROVE|STOP_APP_AND_VERIFY_IMAGE_PAIR|RUN_PREFLIGHT")
+    for key, item in safe.items():
+        if isinstance(item, str) and not re.fullmatch(patterns.get(key, r"[A-Za-z0-9_-]{1,96}"), item):
+            raise Blocked("G7_UPGRADE_HOST_OUTPUT_INVALID")
     return safe
 
 
@@ -90,6 +418,8 @@ def main(args=None):
     parser.add_argument("env_file", type=Path)
     parser.add_argument("action", choices=("preflight", "plan", "auto", "apply", "status", "restore"))
     parser.add_argument("--approve-plan")
+    parser.add_argument("--expected-inventory")
+    parser.add_argument("--expected-engine")
     parser.add_argument("--backup")
     parser.add_argument("--restore-volume")
     parser.add_argument("--project-name")
@@ -126,26 +456,35 @@ def main(args=None):
         raise Blocked("G7_UPGRADE_VOLUME_MISMATCH")
     source_volume = config["volumes"][mounts[0]["source"]]["name"]
     # Existing installs only. Never implicitly create a misspelled source volume.
-    run(["docker", "volume", "inspect", source_volume])
+    def snapshot():
+        actual = json.loads(run(compose + ["config", "--format", "json"]).stdout)
+        require(actual == config, "STALE_PLAN")
+        volume = json.loads(run(["docker", "volume", "inspect", source_volume]).stdout)[0]
+        observation = observe(compose, actual, volume, run)
+        require(observation["target"]["ids"]["app"] == app_id and
+                observation["target"]["ids"]["migrate"] == migrator_id, "IMAGE_CHANGED")
+        if observation["view"]["writerState"] == "WRITER_RUNNING":
+            raise Blocked("G7_DEPLOY_WRITER_RUNNING")
+        require(not observation["blocked"], "CONFIG_MISMATCH")
+        return observation["stamp"]
+
+    # Always verify the source before a Docker mount. Never create it on a typo.
     mutating = options.action in ("auto", "apply", "restore")
     if mutating:
-        # An env typo must never stop an App from another installation. Validate
-        # ALL matched service containers' actual mount before invoking stop.
-        matched = run(compose + ["ps", "--all", "--quiet", "app"]).stdout.splitlines()
-        for container in matched:
-            mounted = json.loads(run(["docker", "inspect", container]).stdout)[0].get("Mounts", [])
-            data = [mount for mount in mounted if mount.get("Destination") == "/data"]
-            if len(data) != 1 or data[0].get("Type") != "volume" or data[0].get("Name") != source_volume:
-                raise Blocked("G7_UPGRADE_VOLUME_MISMATCH")
-        # Stop via Compose and independently inspect ALL containers mounting the
-        # source volume (including another project). A failed stop never proceeds.
-        run(compose + ["stop", "app"])
-        running = run(["docker", "ps", "--quiet", "--filter", "volume=" + source_volume]).stdout.strip()
-        if running:
-            raise Blocked("G7_UPGRADE_WRITER_NOT_STOPPED")
-    command = ["docker", "run", "--rm", "--network", "none",
+        if options.action == "restore":
+            existing = run(["docker", "volume", "ls", "--format", "{{.Name}}", "--filter",
+                            "name=" + options.restore_volume]).stdout.splitlines()
+            if options.restore_volume == source_volume or options.restore_volume in existing:
+                raise Blocked("G7_UPGRADE_RESTORE_TARGET_NOT_EMPTY")
+        before = snapshot()
+        require(before["installed"], "VOLUME_OCCUPIED")
+        if options.expected_inventory:
+            require(fingerprint(before) == options.expected_inventory, "STALE_PLAN")
+    else:
+        run(["docker", "volume", "inspect", source_volume])
+    command = ["docker", "run", "--rm", "--network", "none", "--pull", "never",
                "--mount", "type=volume,source=" + source_volume + ",target=/data"
-               + (",readonly" if options.action in ("restore", "preflight", "plan", "status") else "")]
+               + (",readonly,volume-nocopy" if options.action in ("restore", "preflight", "plan", "status") else "")]
     allowed_env = {"G7_GREENFIELD_MODE", "G7_GREENFIELD_AUTOMATED", "DATABASE_URL", "CAD_STORAGE_PATH",
                    "CAD_STORAGE_BACKEND", "G7_DEPLOY_APP_IMAGE", "G7_DEPLOY_MIGRATOR_IMAGE",
                    "G7_RELEASE_SOURCE_COMMIT", "G7_AUTH_ENABLED", "G7_CAD_WRITE_CUTOVER_ENABLED"}
@@ -154,6 +493,33 @@ def main(args=None):
             command += ["--env", key + "=" + str(value)]
     command += ["--env", "G7_UPGRADE_PAIR_VERIFIED=true"]
     if mutating:
+        if options.action != "restore":
+            readonly = command.copy()
+            readonly[readonly.index("--mount")+1] += ",readonly,volume-nocopy"
+            result = run(readonly + ["--entrypoint", "node", migrator_id, "--import", "tsx",
+                                     "scripts/g7-greenfield.ts", "plan"])
+            plan = safe_diagnostic(json.loads(result.stdout))
+            require(plan and plan["from"] == before["installed"]["version"]
+                    and plan["to"] == before["targetVersion"]
+                    and re.fullmatch(r"[a-f0-9]{64}", plan["planId"]), "UPGRADE_CHAIN_INVALID")
+            if options.expected_engine:
+                require(options.expected_engine == plan["planId"], "STALE_PLAN")
+            if (options.action == "apply" and options.approve_plan != plan["planId"] or
+                    options.action == "auto" and plan["state"] == "UPGRADE_MIGRATION_REQUIRED"):
+                raise Blocked("G7_UPGRADE_APPROVAL_REQUIRED")
+        require(before == snapshot(), "STALE_PLAN")
+        run(compose + ["stop", "app"])
+        running = run(["docker", "ps", "--quiet", "--filter", "volume=" + source_volume]).stdout.strip()
+        if running:
+            raise Blocked("G7_UPGRADE_WRITER_NOT_STOPPED")
+        after = snapshot()
+        require(not after["inventory"].get("app", {}).get("running"), "WRITER_RUNNING")
+        for observation in (before, after):
+            app = observation["inventory"].get("app")
+            if app:
+                for key in ("running", "status", "finished"):
+                    app.pop(key)
+        require(before == after, "STALE_PLAN")
         command += ["--env", "G7_UPGRADE_MAINTENANCE_ACK=APP_STOPPED_BY_HOST_HELPER"]
     # An immutable local IMAGE ID prevents tag retargeting after inspection.
     cli = [options.action]
@@ -170,7 +536,7 @@ def main(args=None):
         created = json.loads(run(["docker", "volume", "inspect", target_volume]).stdout)[0]
         if (created.get("Labels") or {}).get(label) != nonce:
             raise Blocked("G7_UPGRADE_RESTORE_TARGET_NOT_EMPTY")
-        run(["docker", "run", "--rm", "--network", "none", "--user", "0",
+        run(["docker", "run", "--rm", "--network", "none", "--pull", "never", "--user", "0",
              "--mount", "type=volume,source=" + target_volume + ",target=/restore",
              "--entrypoint", "sh", migrator_id, "-c",
              "test -z \"$(ls -A /restore)\" && mkdir /restore/db /restore/cad && chown 10001:10001 /restore /restore/db /restore/cad && chmod 700 /restore /restore/db /restore/cad"])
@@ -178,6 +544,11 @@ def main(args=None):
         cli += ["--backup", options.backup, "--target-db-dir", "/restore/db",
                 "--target-cad-dir", "/restore/cad", "--ack-empty-target"]
     command += ["--entrypoint", "node", migrator_id, "--import", "tsx", "scripts/g7-greenfield.ts"] + cli
+    if mutating:
+        # Restore preparation can take time. Recheck writer zero immediately
+        # before launching the immutable migrator, including non-Compose writers.
+        if run(["docker", "ps", "--quiet", "--filter", "volume=" + source_volume]).stdout.strip():
+            raise Blocked("G7_UPGRADE_WRITER_NOT_STOPPED")
     result = run(command, allow_failure=True)
     # The CLI contract emits only safe structured diagnostics. Do not forward a
     # Docker/native stack trace if the process fails before reaching that CLI.
@@ -201,7 +572,7 @@ def main(args=None):
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (Blocked, OSError, ValueError, KeyError, IndexError) as error:
+    except (Blocked, OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as error:
         code = str(error) if isinstance(error, Blocked) else "G7_UPGRADE_HOST_BLOCKED"
         print(json.dumps({"code": code, "stage": "HOST", "retryable": False,
                           "nextAction": "Keep App stopped; inspect the documented preflight/restore procedure."}), file=sys.stderr)

@@ -1,3 +1,7 @@
+## #287 현행 배포 진입점
+
+[운영 절차](../../../out/Issue287Operator.md)에 따라 먼저 status와 plan을 조회한다. 세 역할의 승인 이미지·실제 Worker와 전체 Writer를 확인한다. 이관 후 App 기동에는 별도 승인이 필요하다. 아래 과거 릴리스 및 CI 기록은 당시 기준이다.
+
 # #216 — immutable 0.58.1 릴리스 후보 및 운영 안내
 
 **주의:** 0.58.1은 기존 0.58.0 이미지의 #212/#208 수정 코드 미게시를 해소하기 위한 새 릴리스 후보입니다. [Issue #216](https://github.com/planner77/layoutManager/issues/216). **PR CI 성공, Main merge, GHCR 실제 이미지쌍 게시/digest 확인 전에는 운영 .env를 수정하지 마세요.** 기존 v0.58.0 tag/digest·운영 Volume/DB/CAD는 보존합니다. #218 자동 Worker는 포함하지 않습니다.

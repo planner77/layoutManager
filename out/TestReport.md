@@ -1,3 +1,7 @@
+## #287 · G7 Worker 배포 검증 · 2026-12-20
+
+기준 a773f077. LM287-WORKER-01 재현 후 Python 정책 시험과 두 실제 격리 Compose 진단에서 호환·승인 이관과 이관 후 별도 기동, FK·integrity·CAD 및 HOLD를 확인했다. [실행별 JSON·필수 검사·독립 QA·AC 최종 판정](IssueEvidence/287.md)을 기준으로 한다. 정식 이미지, 운영 적용·복원, Windows 현장 수용은 실행하지 않았다.
+
 ## #286 정식 출고 · 0.64.4 · 2026-12-20
 
 [구현 Main](https://github.com/planner77/layoutManager/commit/dd65290640ac73a964ea1f8b26fbfe40fb7ce201)의 TC-0644-01~02는 필수 25건과 독립 QA를 통과했다. TC-0644-03~04는 전용 `issue-282-20261220T115313-6dc22f5fa9dc` 필수 26건, 봉인 복원·격리 호환, 세 이미지의 후보·정식 및 App latest 원격 대조를 통과했다. [실행 기록](IssueEvidence/286.md)에서 TC-0644-05와 후속 기준 갱신의 결과를 확인한다. 운영 전환은 실행하지 않았다.

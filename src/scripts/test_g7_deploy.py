@@ -17,7 +17,7 @@ def fixture():
         "compose": ["docker", "compose", "--env-file", "/tmp/example.env", "-f", "/tmp/compose.yml"],
         "config": {"name": "test-g7"}, "app": {"container_name": "sample-app"},
         "migrate": {}, "volume": "g7-explicit-unused-volume", "project": "test-g7",
-        "envSha": "a" * 64, "appId": "sha256:" + "a" * 64,
+        "inventory": "9" * 64, "envSha": "a" * 64, "appId": "sha256:" + "a" * 64,
         "migrateId": "sha256:" + "b" * 64, "targetVersion": "0.58.1", "projectName": None,
     }
 
@@ -41,10 +41,11 @@ class G7DeployPolicyTests(unittest.TestCase):
                 return {"state": engine["state"], "planId": engine["planId"]}
             return engine
 
+        observation = {"app": app_data, "stamp": {"installed": {"version": (engine or {}).get("from")}},
+                       "view": {}, "blocked": None}
         with (mock.patch.object(deploy, "_compose_context", return_value=self.context),
               mock.patch.object(deploy, "_volume_info", return_value=volume),
-              mock.patch.object(deploy, "_app_state", return_value=app_data),
-              mock.patch.object(deploy, "_foreign_attachments"),
+              mock.patch.object(deploy, "_observe", return_value=observation),
               mock.patch.object(deploy, "_is_empty", return_value=empty),
               mock.patch.object(deploy, "upgrade", side_effect=upgrade_stub)):
             return deploy.inspect(self.env)
@@ -52,7 +53,7 @@ class G7DeployPolicyTests(unittest.TestCase):
     def test_fresh_absent_volume_does_not_probe_or_create(self):
         with (mock.patch.object(deploy, "_compose_context", return_value=self.context),
               mock.patch.object(deploy, "_volume_info", return_value=None),
-              mock.patch.object(deploy, "_app_state", return_value=app()),
+              mock.patch.object(deploy, "_observe", return_value={"app": app(), "view": {}, "blocked": None}),
               mock.patch.object(deploy, "_is_empty") as probe,
               mock.patch.object(deploy, "upgrade") as helper,
               mock.patch.object(deploy, "command") as runner):
@@ -100,7 +101,7 @@ class G7DeployPolicyTests(unittest.TestCase):
               mock.patch.object(deploy, "_postcheck", return_value={"decision": "RESTART_SAME_RELEASE"})):
             result = deploy.apply(self.env, None, self.context, plan)
         self.assertEqual(result["state"], "UPGRADED_APP_STOPPED")
-        helper.assert_called_once_with(self.env, "auto", None, None)
+        helper.assert_called_once_with(self.env, "auto", None, None, inventory="9"*64, engine=engine["planId"])
 
     def test_real_209_helper_filter_to_frontend_chain(self):
         # Exercise the actual #209 output filter, then the #211 subprocess
@@ -151,7 +152,7 @@ class G7DeployPolicyTests(unittest.TestCase):
                 "state": "G7_UPGRADE_HOST_COMPLETE_APP_STOPPED"}) as helper,
               mock.patch.object(deploy, "_postcheck", return_value={"decision": "RESTART_SAME_RELEASE"})):
             deploy.apply(self.env, None, self.context, plan)
-        helper.assert_called_once_with(self.env, "apply", None, engine["planId"])
+        helper.assert_called_once_with(self.env, "apply", None, engine["planId"], inventory="9"*64, engine=engine["planId"])
 
     def test_restore_required_never_offers_execution(self):
         _, view, stamp = self.inspect_with({"Name": self.context["volume"], "Driver": "local"},
@@ -167,7 +168,7 @@ class G7DeployPolicyTests(unittest.TestCase):
         _, view, stamp = self.inspect_with({"Name": self.context["volume"], "Driver": "local"},
                                             app(), engine=engine)
         expected = deploy.build_plan(view, stamp)["planId"]
-        changed = {**stamp, "envSha": "changed"}
+        changed = {**stamp, "inventory": "9" * 64, "envSha": "changed"}
         with (mock.patch.object(deploy, "inspect", side_effect=[
                 (self.context, view, stamp), (self.context, view, changed)]),
               mock.patch.object(deploy, "apply") as apply,
@@ -181,7 +182,7 @@ class G7DeployPolicyTests(unittest.TestCase):
     def test_wrong_mode_cannot_start(self):
         view = {"decision": "FRESH_INSTALL", "appState": "absent"}
         with self.assertRaises(deploy.Blocked):
-            deploy.build_plan(view, {"envSha": "test"}, "start")
+            deploy.build_plan(view, {"inventory": "9" * 64, "envSha": "test"}, "start")
 
     def test_probe_uses_nocopy_readonly(self):
         def runner(argv, **_kwargs):

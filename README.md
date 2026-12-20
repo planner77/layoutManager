@@ -1,6 +1,6 @@
 # CAD Layout Manager
 
-이 PC의 Windows 브라우저에서 [도면 목록](http://localhost:18300/) 또는 [로그인](http://localhost:18300/g7-runtime)을 여세요. 정식 버전과 GHCR App `latest`는 0.64.4입니다. 현재 로컬 운영 버전은 0.64.3입니다. [로컬 전환 절차](out/Operation.md)와 [출고 및 로컬 운영 확인](out/IssueEvidence/286.md)에서 실제 게시·배포 상태와 이미지 기준을 확인하세요.
+이 PC의 Windows 브라우저에서 [도면 목록](http://localhost:18300/) 또는 [로그인](http://localhost:18300/g7-runtime)을 여세요. 정식 버전과 GHCR App `latest`는 0.64.4입니다. 마지막 로컬 적용 기록은 0.64.3입니다. 실제 상태는 해당 호스트에서 확인하세요. [로컬 전환 절차](out/Operation.md)와 [출고 및 로컬 운영 확인](out/IssueEvidence/286.md)에서 실제 게시·배포 상태와 이미지 기준을 확인하세요.
 
 공장·설비 DXF/DWG 도면을 등록하고 Location별로 검색·버전 관리하는 내부 웹 뷰어입니다. DXF는 dxf-viewer와 three-dxf-viewer를 지원합니다. DWG는 libredwg-web으로 지원 범위의 엔티티를 표시합니다. Viewer·지원 형식·권한의 구체 경계는 [요구사항](out/Requirements.md)과 [구조](out/Architecture.md)를 확인하세요.
 
@@ -26,7 +26,7 @@ npm --prefix src run dev
 
 ## 검증과 운영
 
-- [#287 배포 CLI 개선 계획](out/Issue287.md) 및 [운영자 준비 안내](out/Issue287Operator.md): Worker와 배포 상태를 구별한다. 개선 항목은 구현 전이며 현재 출고/운영 기록을 변경하지 않는다.
+- [G7 배포와 Worker 운영 안내](out/Issue287Operator.md)에서 신규 설치, 재시작, 업그레이드와 복원을 확인하세요. [#287](out/Issue287.md)의 호스트 도구 변경은 기존 이미지의 게시·운영 상태를 바꾸지 않습니다.
 
 - [경로별 위험과 로컬 시험 예시](out/Issue286.md)에서 UI 시험 지정, 계획과 실제 파일별 통과 결과 대조, 실패 시 조치 방법을 확인하세요.
 - [로컬 검증 안내](out/Issue281.md)에서 필수 프로파일과 이슈별 증거 형식을 확인하세요. 신규 작업은 [#279](https://github.com/planner77/layoutManager/issues/279)의 로컬 검증·PR 0·GitHub Actions 0 정책을 따릅니다.

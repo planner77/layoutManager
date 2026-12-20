@@ -1,6 +1,12 @@
 # Issue #287 — G7 호스트 배포 CLI의 CPU Worker 인식 및 안전한 쓰기 중단
 
-2026-12-20 · **설계/검증 계획, 구현 전** · [Issue #287](https://github.com/planner77/layoutManager/issues/287) · [Epic #285](https://github.com/planner77/layoutManager/issues/285) · 기준 main `f2860f8d4935aec043aed08bc843faf7cead8096` / 0.64.4. 이미지 출고 source는 `dd65290640ac73a964ea1f8b26fbfe40fb7ce201`이며 main과 동일하다고 가정하지 않는다. 마지막 로컬 운영 기록은 0.64.3, 0.64.4의 실제 운영 전환은 미실행이다. [#286 증거](IssueEvidence/286.md), [운영자 안내](Issue287Operator.md).
+2026-12-20 · **호스트 구현 및 검증 계약** · [Issue #287](https://github.com/planner77/layoutManager/issues/287) · [Epic #285](https://github.com/planner77/layoutManager/issues/285) · 기준 main `f2860f8d4935aec043aed08bc843faf7cead8096` / 0.64.4. 이미지 출고 source는 `dd65290640ac73a964ea1f8b26fbfe40fb7ce201`이며 main과 동일하다고 가정하지 않는다. 마지막 로컬 운영 기록은 0.64.3, 0.64.4의 실제 운영 전환은 미실행이다. [#286 증거](IssueEvidence/286.md), [운영자 안내](Issue287Operator.md).
+
+## 구현 반영 · 최초 base a773f07707bca4159af50290795c4937372636d5
+
+- WP1~2는 g7-upgrade.py의 configuration, release, container_list, observe와 g7-deploy.py의 inspect, build_plan, apply에서 구현했다. 기존 _foreign_attachments와 분리된 App 판정을 단일 관측으로 통합했다. profile은 기본 config의 서비스 포함 여부로 확인한다. 등록 manifest와 같은 installId의 마지막 완료 이력으로 직전 릴리스를 판정한다. manifest 교체 직후 HOLD라면 동일 설치의 중단 journal을 복원 식별에만 쓴다.
+- [운영자 입력](Issue287Operator.md)의 승인 pin과 정확한 Docker mapping을 요구한다. RepoDigests가 없는 임의 태그·local build를 운영 pin으로 인정하지 않는다. 시험은 임시 loopback Registry의 실 manifest를 사용한다. 승인 근거의 진위·호스트 Writer 부재·업무 상태는 현장 검증 사항이다.
+- WP3은 기존 Python 검사와 #286의 필수 g7-compose를 별도로 연결했다. docker-roles가 생성한 이번 실행의 세 이미지와 과거 두 Git archive를 사용한다. WP4~5는 아래 문서와 [실행별 판정](IssueEvidence/287.md)을 따른다. 호스트 수정으로 앱 0.64.4와 기존 registry edge를 유지한다. 이하 기준선·오판·설계 시점의 서술은 과거 근거다.
 
 ## 1. 기준선 분석 및 범위
 
@@ -28,7 +34,7 @@
 ### D287-3: 인벤토리와 판정
 전체 `docker ps --all --quiet --filter volume=...`에 더해 프로젝트 service별 --all 조회(프로필 명시 조회 포함) 및 이름 충돌을 교차 확인한다. 컨테이너 ID 중복 제거/정렬, 실제 labels(project/service), Image ID/role, 실제 Mounts /data의 Type/Name/RW, 추가 source volume 접근, State.Running/Status(충돌·paused/restarting/dead 등 불확실 상태 보수적 차단), replicas와 목록/inspect 소실을 검사한다. 예상 밖 서비스/다른 프로젝트/위조 역할/마운트/ID/중복/누락/충돌은 fail closed. 단순 이름/label만 허용하지 않는다. 허용된 기존 App에는 기존 정지 계약 적용, active Migrator/Worker 및 미확인 writer는 변경 전 차단.
 
-| 상황 | status 관측(제안 코드) | plan/execute 의미 |
+| 상황 | status 관측(상태 코드) | plan/execute 의미 |
 | --- | --- | --- |
 | 비활성 + Worker 없음/검증된 정지 | DISABLED | App 기존 흐름 유지, Worker 기동 0 |
 | 활성 + 승인 profile, 정상 Worker 없음 | MISSING | 상태 경고; 승인 없는 생성 금지. fresh 설치 App만, 별도 Worker 활성화 지시 |
@@ -93,7 +99,7 @@ python3 src/scripts/verify_local.py plan "${args[@]}"
 # 계획상 경로/필수 검사/선정 이유/argv/누락을 모두 확인 후
 python3 src/scripts/verify_local.py run "${args[@]}" --failure-summary
 ```
-필수 ID: preflight, prisma-generate, typecheck, lint, affected-integration(G7 auth/migration/upgrade), worker-release-contract, recovery-contract, build, g7-browser, master-migration-browser, scene-browser, affected-browser, app-smoke, g7-policy, g7-upgrade-policy, oci-negative, docker-roles, recovery-docker, scene-worker-integration, scene-worker-oci, scene-http-oci-viewer. 검증기 자체 변경 시 cli-contract/workflow-contract도 포함. 출시 스크립트 변경 시 release-local-contract 추가. 검사 수 고정 금지. actual paths/required/order/argv/cwd/why/selected tests/selection_reason 동일, 필수 missing/SKIP/NOT RUN/FAIL 차단, stale=false, 파일별 실제 실행 여부와 독립 QA를 확인한다. 별도 #287 Docker 시험을 기존 manifest가 실행하지 않는다면 동결 전 누락 방지 등록/실행, 변경된 검증기 자체 회귀. 출고는 별개 `--issue 282 --profile release` 및 #282의 exact base/recovery receipt/Owner GO 요구.
+필수 ID: g7-compose, preflight, prisma-generate, typecheck, lint, affected-integration(G7 auth/migration/upgrade), worker-release-contract, recovery-contract, build, g7-browser, master-migration-browser, scene-browser, affected-browser, app-smoke, g7-policy, g7-upgrade-policy, oci-negative, docker-roles, recovery-docker, scene-worker-integration, scene-worker-oci, scene-http-oci-viewer. 검증기 자체 변경 시 cli-contract/workflow-contract도 포함. 출시 스크립트 변경 시 release-local-contract 추가. 검사 수 고정 금지. actual paths/required/order/argv/cwd/why/selected tests/selection_reason 동일, 필수 missing/SKIP/NOT RUN/FAIL 차단, stale=false, 파일별 실제 실행 여부와 독립 QA를 확인한다. 별도 #287 Docker 시험을 기존 manifest가 실행하지 않는다면 동결 전 누락 방지 등록/실행, 변경된 검증기 자체 회귀. 출고는 별개 `--issue 282 --profile release` 및 #282의 exact base/recovery receipt/Owner GO 요구.
 문서 링크와 정책도 별도 docs 검사 또는 `src/scripts/verify_local_docs.py`로 확인. 계획과 실행 중 변경 금지; 변경되면 최초 base로 재시험. 원장 실패 ID/보완/재시험 append. 실제 #286 전용 출고 PASS를 #287로 상속 금지.
 
 ## 5. 실패 원장·인수 게이트

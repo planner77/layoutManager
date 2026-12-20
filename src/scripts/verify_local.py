@@ -130,6 +130,8 @@ EXACT_RISKS = {
     "src/features/cad-viewer/viewer.tsx": "scene",
     "src/scripts/g7-deploy.py": "deploy",
     "src/scripts/g7-upgrade.py": "deploy",
+    "src/scripts/test_g7_upgrade.py": "deploy",
+    "src/scripts/test_g7_deploy.py": "deploy",
 }
 # Reviewed data transformation only. Unknown feature modules can contain hooks or UI effects.
 PURE_FEATURES = {"src/features/master/master-tree.ts"}
@@ -282,6 +284,11 @@ def manifest(profile: str, risks: list[str], paths: list[str], fixture: str | No
             add("g7-upgrade-policy", ["python3", "scripts/test_g7_upgrade.py"], "existing G7 upgrade regression", timeout=300)
             add("oci-negative", ["python3", "tests/oci/test_verified_negative.py"], "existing OCI negative regression", timeout=300)
             add("docker-roles", ["python3", "scripts/verify_local_docker.py", "--mode", "release" if profile == "release" else "worktree"], "actual disposable three-role build, runtime and migration", timeout=3600)
+        if any(p in {"src/scripts/g7-deploy.py", "src/scripts/g7-upgrade.py", "src/docker-compose.yml",
+                     "src/scripts/test_g7_deploy.py", "src/scripts/test_g7_upgrade.py",
+                     "src/scripts/verify_local_g7.py"} for p in paths):
+            add("g7-compose", ["python3", "scripts/verify_local_g7.py"],
+                "isolated real G7 role pins, worker drift, migration, stop and HOLD after docker-roles", timeout=3600)
         if "recovery" in risks or profile == "release":
             add("recovery-docker", ["npm", "run", "test:recovery-local:docker"], "disposable G7 volume capture and isolated restore", timeout=600)
         if "worker" in risks or "scene" in risks or profile == "release":
@@ -315,9 +322,9 @@ def manifest(profile: str, risks: list[str], paths: list[str], fixture: str | No
         elif argv[0] == "npx" and (not shutil.which("npx") or not shutil.which(argv[1], path=str(SRC / "node_modules/.bin"))):
             item["missing"] = "npx and installed local " + argv[1]
         elif (item["argv"][1:2] == ["scripts/verify_local_docker.py"] or
-              item["id"] in ("scene-worker-oci", "scene-http-oci-viewer")) and not shutil.which("docker"):
+              item["id"] in ("g7-compose", "scene-worker-oci", "scene-http-oci-viewer")) and not shutil.which("docker"):
             item["missing"] = "docker"
-        elif item["id"] in ("docker-roles", "scene-worker-oci", "scene-http-oci-viewer"):
+        elif item["id"] in ("docker-roles", "g7-compose", "scene-worker-oci", "scene-http-oci-viewer"):
             try:
                 daemon = subprocess.run(["docker", "info", "--format", "{{.ServerVersion}}"],
                                         cwd=ROOT, capture_output=True, timeout=5)
@@ -818,7 +825,8 @@ def main() -> int:
         if not items:
             raise ValueError("no required gates selected")
         if args.mode == "plan":
-            print(json.dumps({"source": start_state, "profile": args.profile, "risks": risks,
+            environment = metadata(start_state, args.profile, risks)["environment"]
+            print(json.dumps({"source": start_state, "environment": environment, "profile": args.profile, "risks": risks,
                               "synthetic_auth_clock": args.synthetic_auth_clock,
                               "selected_tests": selected_tests,
                               "selection_reason": reason, "cases": items}, indent=2))

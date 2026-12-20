@@ -1,3 +1,7 @@
+## Greenfield 배포 전 확인 · #287
+
+[한국어 운영 절차](../../../out/Issue287Operator.md)를 따라 저장소 루트에서 `python3 src/scripts/g7-deploy.py .env status --json`으로 시작한다. 배포 창을 독점하고 처리 중 Job을 정리한다. 정지한 단일 Worker도 승인 이미지와 실제 연결을 검증한다. 알 수 없는 연결과 복구 HOLD에서 변경을 멈춘다. [#283 복구점](../../../out/Issue283.md)과 검증한 새 볼륨을 사용한다. 아래 서명 기반 Runtime 절차의 승인과 Greenfield 계획 승인은 각각 별도로 유지한다.
+
 > **HISTORICAL — LEGACY MIGRATION ONLY.** Issue #153은 기존 데이터 미사용 Greenfield 설치로 변경되었습니다. 아래의 구 DB 6→7 Migration/HOLD/동일 Snapshot/rollback 절차는 **현재 신규 설치에 적용하지 마세요**. [현재 Runbook](../g7-greenfield/README.md)을 사용합니다. 과거 기록은 재현·실패 원장 맥락으로만 유지합니다.
 
 # #153 G7 운영 Migration·Snapshot·복구 실행 경계

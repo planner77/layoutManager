@@ -71,6 +71,8 @@ class VerifyLocalContract(unittest.TestCase):
                 plan = VERIFY.manifest("high-risk", risks, [path], selected_unit=unit, selected_e2e=browser)
                 cases = {c["id"]: c for c in plan if c["required"]}
                 expected = base | common | (scene if risk == "scene" else {"affected-browser"})
+                if path.endswith(("g7-deploy.py", "g7-upgrade.py")):
+                    expected.add("g7-compose")
                 if ui:
                     expected.add("selected-browser")
                 if path.endswith("vitest.config.ts"):
@@ -118,7 +120,7 @@ class VerifyLocalContract(unittest.TestCase):
         ids = [c["id"] for c in plan]
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual(next(c["missing"] for c in plan if c["id"] == "affected-review"), "--unit, --e2e")
-        for gate in ("scene-worker-oci", "scene-http-oci-viewer"):
+        for gate in ("g7-compose", "scene-worker-oci", "scene-http-oci-viewer"):
             self.assertLess(ids.index("docker-roles"), ids.index(gate))
         self.assertTrue({"worker-release-contract", "g7-browser", "affected-browser"} <= set(ids))
 
@@ -248,6 +250,7 @@ class VerifyLocalContract(unittest.TestCase):
         self.assertEqual(plan["selection_reason"], actual.get("selection_reason"))
         self.assertEqual(plan["selected_tests"], {"unit": [unit], "e2e": [e2e]})
         for side in ("start", "end"):
+            self.assertEqual(plan["environment"], actual[side]["environment"])
             self.assertEqual(plan["selected_tests"], actual[side]["selected_tests"])
             self.assertEqual(actual[side]["risks"], ["deploy", "scene"])
         self.assertEqual([call.args[0]["id"] for call in dispatch.call_args_list], [c["id"] for c in plan["cases"]])

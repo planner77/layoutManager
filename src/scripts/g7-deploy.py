@@ -72,6 +72,10 @@ def _host_helper():
 
 
 def _field_action(code):
+    if code == "G7_DEPLOY_WRITER_RUNNING":
+        return "DRAIN_JOBS_STOP_VERIFIED_WRITERS_AND_REPLAN"
+    if code == "G7_DEPLOY_CONFIG_MISMATCH":
+        return "CHECK_PROFILE_FLAGS_ORIGIN_AND_REPLAN"
     if code == "G7_UPGRADE_SOURCE_REQUIRED":
         return "SET_G7_RELEASE_SOURCE_COMMIT_FROM_VERIFIED_TARGET_IMAGE_REVISION"
     if code in ("G7_UPGRADE_PAIR_MISMATCH", "G7_DEPLOY_IMAGE_CHANGED"):
@@ -88,9 +92,11 @@ def _field_action(code):
     return "CHECK_G7_DEPLOY_RUNBOOK_AND_REINSPECT"
 
 
-def upgrade(env_file, action, project_name=None, approved=None):
+def upgrade(env_file, action, project_name=None, approved=None, *, inventory=None, engine=None):
     argv = [sys.executable, str(Path(__file__).with_name("g7-upgrade.py")),
             str(env_file), action]
+    if inventory:
+        argv += ["--expected-inventory", inventory, "--expected-engine", engine]
     if approved:
         argv += ["--approve-plan", approved]
     if project_name:
@@ -105,7 +111,9 @@ def upgrade(env_file, action, project_name=None, approved=None):
         if isinstance(obj, dict) and ("state" in obj or "code" in obj):
             data = obj
     if result.returncode:
-        raise Blocked((data or {}).get("code") or "G7_DEPLOY_UPGRADE_FAILED")
+        code = (data or {}).get("code")
+        raise Blocked(code if isinstance(code, str) and re.fullmatch(r"G7_[A-Z0-9_]{1,72}", code)
+                      else "G7_DEPLOY_UPGRADE_FAILED")
     if data is None:
         raise Blocked("G7_DEPLOY_HELPER_RESPONSE_INVALID")
     if action == "plan":
@@ -114,7 +122,8 @@ def upgrade(env_file, action, project_name=None, approved=None):
         steps = data.get("steps")
         state = data.get("state")
         plan_id = data.get("planId")
-        if (not isinstance(steps, list) or len(steps) > 64 or
+        if (not all(re.fullmatch(r"0\.\d+\.\d+", data.get(k, "")) for k in ("from", "to")) or
+                not isinstance(steps, list) or len(steps) > 64 or
                 any(type(item) is not str or item not in ("COMPATIBLE", "MIGRATION")
                     for item in steps) or
                 not isinstance(plan_id, str) or
@@ -146,15 +155,6 @@ def _explicit_volume_name(env_file):
     if len(matched) != 1 or not matched[0].strip():
         raise Blocked("G7_DEPLOY_EXPLICIT_VOLUME_REQUIRED")
     return digest(raw)
-
-
-def _container(identifier):
-    data = docker_json(["inspect", identifier], optional=True)
-    if data is None:
-        return None
-    if not isinstance(data, list) or len(data) != 1:
-        raise Blocked("G7_DEPLOY_CONTAINER_INVALID")
-    return data[0]
 
 
 def _compose_context(env_file, project_name):
@@ -210,23 +210,21 @@ def _compose_context(env_file, project_name):
             if labels.get("com.docker.compose.project") != project:
                 raise Blocked("G7_DEPLOY_NETWORK_CONFLICT")
 
+    return {"compose": compose, "config": config, "app": app, "migrate": migrate,
+            "volume": volume, "project": project, "envSha": env_sha, "projectName": project_name}
+
+
+def _observe(context, volume):
     helper = _host_helper()
-    def inspect_image(ref):
-        result = docker_json(["image", "inspect", ref])
-        if not isinstance(result, list) or len(result) != 1:
-            raise Blocked("G7_DEPLOY_IMAGE_UNAVAILABLE")
-        return result[0]
     try:
-        app_id, migrate_id = helper.inspect_pair(
-            app["image"], migrate["image"], env.get("G7_RELEASE_SOURCE_COMMIT", ""), inspect_image)
+        observed = helper.observe(context["compose"], context["config"], volume, command)
     except helper.Blocked as error:
         raise Blocked(str(error)) from None
-    image = inspect_image(app["image"])
-    target_version = image["Config"]["Labels"]["org.opencontainers.image.version"]
-    return {"compose": compose, "config": config, "app": app, "migrate": migrate,
-            "volume": volume, "project": project, "envSha": env_sha,
-            "appId": app_id, "migrateId": migrate_id, "targetVersion": target_version,
-            "projectName": project_name}
+    target = observed["target"]
+    context.update(appId=target["ids"]["app"], migrateId=target["ids"]["migrate"],
+                   targetVersion=target["version"], inventory=helper.fingerprint(observed["stamp"]),
+                   observed=observed)
+    return observed
 
 
 def _volume_info(name):
@@ -241,10 +239,10 @@ def _volume_info(name):
 
 
 def _is_empty(volume, image_id):
-    # --mount never auto-creates a missing volume. The caller inspected it first.
+    # Inspect first and use nocopy. Operators must exclude concurrent volume removal.
     js = ("const fs=require('fs');process.stdout.write("
           "JSON.stringify({empty:fs.readdirSync('/data').length===0}));")
-    result = command(["docker", "run", "--rm", "--network", "none",
+    result = command(["docker", "run", "--rm", "--network", "none", "--pull", "never",
                       "--mount", "type=volume,source=" + volume + ",target=/data,readonly,volume-nocopy",
                       "--entrypoint", "node", image_id, "-e", js])
     data = parse_json(result)
@@ -253,65 +251,11 @@ def _is_empty(volume, image_id):
     return data["empty"]
 
 
-def _app_state(context):
-    compose = context["compose"]
-    ids = command(compose + ["ps", "--all", "--quiet", "app"]).stdout.splitlines()
-    if len(ids) > 1:
-        raise Blocked("G7_DEPLOY_APP_AMBIGUOUS")
-    running = _container(ids[0]) if ids else None
-    if ids and running is None:
-        raise Blocked("G7_DEPLOY_APP_STATE_CHANGED")
-    name = context["app"].get("container_name")
-    existing = _container(name) if name else None
-    if existing and (not running or existing["Id"] != running["Id"]):
-        raise Blocked("G7_DEPLOY_CONTAINER_NAME_CONFLICT")
-    if running:
-        mounts = [v for v in running.get("Mounts", [])
-                  if v.get("Destination") == "/data"]
-        if (len(mounts) != 1 or mounts[0].get("Type") != "volume"
-                or mounts[0].get("Name") != context["volume"]):
-            raise Blocked("G7_DEPLOY_VOLUME_MISMATCH")
-        labels = running.get("Config", {}).get("Labels") or {}
-        if labels.get("com.docker.compose.project") != context["project"]:
-            raise Blocked("G7_DEPLOY_PROJECT_CONFLICT")
-    container_image_id = running.get("Image") if running else None
-    version = None
-    if container_image_id:
-        current_image = docker_json(["image", "inspect", container_image_id], optional=True)
-        if isinstance(current_image, list) and len(current_image) == 1:
-            version = (current_image[0].get("Config", {}).get("Labels") or {}).get(
-                "org.opencontainers.image.version")
-    return {"containerId": running.get("Id") if running else None,
-            "imageId": container_image_id, "version": version,
-            "state": (running.get("State") or {}).get("Status", "UNKNOWN") if running else "absent",
-            "health": ((running.get("State") or {}).get("Health") or {}).get("Status", "UNKNOWN")
-            if running else "UNKNOWN"}
-
-
-def _foreign_attachments(context):
-    ids = command(["docker", "ps", "--all", "--quiet",
-                   "--filter", "volume=" + context["volume"]]).stdout.splitlines()
-    app_name = context["app"].get("container_name")
-    for identifier in ids:
-        container = _container(identifier)
-        if container is None:
-            raise Blocked("G7_DEPLOY_VOLUME_INSPECTION_FAILED")
-        labels = container.get("Config", {}).get("Labels") or {}
-        if (labels.get("com.docker.compose.project") != context["project"]
-                or labels.get("com.docker.compose.service") not in ("app", "migrate")):
-            raise Blocked("G7_DEPLOY_VOLUME_FOREIGN")
-        if (container.get("State") or {}).get("Running") and (
-                labels.get("com.docker.compose.service") != "app" or
-                (container.get("Name") or "").lstrip("/") != app_name):
-            raise Blocked("G7_DEPLOY_WRITER_RUNNING")
-
-
 def inspect(env_file, project_name=None):
     context = _compose_context(env_file, project_name)
     volume = _volume_info(context["volume"])
-    app = _app_state(context)
-    if volume is not None:
-        _foreign_attachments(context)
+    observed = _observe(context, volume)
+    app = observed["app"]
     mode = "FRESH_INSTALL"
     engine = {}
     steps = []
@@ -325,7 +269,8 @@ def inspect(env_file, project_name=None):
             if mode not in ("RESTART_SAME_RELEASE", "UPGRADE_COMPATIBLE",
                             "UPGRADE_MIGRATION_REQUIRED"):
                 raise Blocked("G7_DEPLOY_DECISION_INVALID")
-            if plan.get("to") != context["targetVersion"]:
+            if (plan.get("to") != context["targetVersion"] or
+                    plan.get("from") != observed["stamp"]["installed"]["version"]):
                 raise Blocked("G7_DEPLOY_TARGET_DRIFT")
             engine = plan
             steps = plan.get("steps", [])
@@ -360,6 +305,15 @@ def inspect(env_file, project_name=None):
                       "PLAN_START_OR_NOOP" if mode == "RESTART_SAME_RELEASE" else
                       "STOP_WRITERS_REVIEW_AND_APPROVE_UPGRADE",
     }
+    view.update(observed["view"])
+    if observed["blocked"]:
+        code = "G7_DEPLOY_" + observed["blocked"]
+        view["blockers"].append(code)
+        if mode != "RESTORE_REQUIRED":
+            view["nextAction"] = _field_action(code)
+    if mode == "RESTORE_REQUIRED" and view["recoveryStage"] not in (
+            "LOCKED", "BACKED_UP", "MIGRATED", "POSTCHECKED", "COMPLETE", "RESTORE_REQUIRED", "FAILED_PREWRITE"):
+        view["recoveryStage"] = "UNKNOWN"
     volume_state = ("ABSENT" if volume is None else
                     digest({k: volume.get(k) for k in ("Name", "CreatedAt", "Driver", "Labels", "Options")}))
     stamp = {"envSha": context["envSha"], "configSha": digest(context["config"]),
@@ -367,7 +321,7 @@ def inspect(env_file, project_name=None):
              "volumeState": volume_state, "engine": engine.get("planId"),
              "engineState": engine.get("state"), "mode": mode,
              "appImageId": context["appId"], "migrateImageId": context["migrateId"],
-             "app": app}
+             "app": app, "inventory": context["inventory"], "chain": steps}
     return context, view, stamp
 
 
@@ -375,6 +329,8 @@ def build_plan(view, stamp, operation="execute"):
     mode = view["decision"]
     if mode == "RESTORE_REQUIRED":
         raise Blocked("G7_DEPLOY_RESTORE_REQUIRED")
+    if view.get("blockers"):
+        raise Blocked(view["blockers"][0])
     if operation == "start" and mode != "RESTART_SAME_RELEASE":
         raise Blocked("G7_DEPLOY_START_NOT_READY")
     if mode == "FRESH_INSTALL":
@@ -399,8 +355,14 @@ def build_plan(view, stamp, operation="execute"):
             "approvalRequired": True}
 
 
-def _postcheck(env_file, project_name, expected_id, *, must_be_stopped):
-    _, state, _ = inspect(env_file, project_name)
+def _postcheck(env_file, project_name, context, *, must_be_stopped):
+    expected_id = context["appId"]
+    updated, state, _ = inspect(env_file, project_name)
+    previous, current = (c["observed"] for c in (context, updated))
+    if (state["blockers"] or previous["target"] != current["target"]
+            or previous["stamp"]["config"] != current["stamp"]["config"]
+            or previous["stamp"]["inventory"].get("cpu-worker") != current["stamp"]["inventory"].get("cpu-worker")):
+        raise Blocked("G7_DEPLOY_POSTCHECK_FAILED")
     if state["decision"] != "RESTART_SAME_RELEASE":
         raise Blocked("G7_DEPLOY_POSTCHECK_FAILED")
     if must_be_stopped and state["appState"] == "running":
@@ -426,7 +388,7 @@ def apply(env_file, project_name, context, plan):
             return {"state": "NOOP_ALREADY_RUNNING", "nextAction": "CHECK_BUSINESS_ACCEPTANCE"}
         try:
             _start(context)
-            after = _postcheck(env_file, project_name, context["appId"], must_be_stopped=False)
+            after = _postcheck(env_file, project_name, context, must_be_stopped=False)
         except Blocked:
             command(context["compose"] + ["stop", "app"], allow_failure=True)
             raise
@@ -437,7 +399,7 @@ def apply(env_file, project_name, context, plan):
         # Compose's migrator still owns the final no-adoption guard.
         try:
             command(context["compose"] + ["up", "-d", "--no-build", "--pull", "never", "app"])
-            after = _postcheck(env_file, project_name, context["appId"], must_be_stopped=False)
+            after = _postcheck(env_file, project_name, context, must_be_stopped=False)
         except Blocked:
             command(context["compose"] + ["stop", "app"], allow_failure=True)
             raise
@@ -453,10 +415,11 @@ def apply(env_file, project_name, context, plan):
     # postcheck and manifest atomically; this layer must never replicate them.
     action = "apply" if mode == "UPGRADE_MIGRATION_REQUIRED" else "auto"
     result = upgrade(env_file, action, project_name,
-                     plan["enginePlanId"] if action == "apply" else None)
+                     plan["enginePlanId"] if action == "apply" else None,
+                     inventory=context["inventory"], engine=plan["enginePlanId"])
     if result.get("state") != "G7_UPGRADE_HOST_COMPLETE_APP_STOPPED":
         raise Blocked("G7_DEPLOY_UPGRADE_RESULT_INVALID")
-    _postcheck(env_file, project_name, context["appId"], must_be_stopped=True)
+    _postcheck(env_file, project_name, context, must_be_stopped=True)
     return {"state": "UPGRADED_APP_STOPPED", "targetVersion": plan["targetVersion"],
             "nextAction": "PLAN_START_SEPARATELY_AFTER_REVERIFY"}
 
@@ -468,6 +431,9 @@ def emit(value, *, as_json):
     for key in ("state", "decision", "operation", "installedVersion", "targetVersion",
                 "runningAppVersion", "appState", "health", "businessAcceptance",
                 "targetAppImageId", "targetMigratorImageId", "targetReleaseSourceCommit",
+                "workerState", "workerProfileActive", "desiredWorkerEnabled", "workerIdentityStatus",
+                "workerContainerId", "workerImageId", "workerReplicaCount", "workerVersion",
+                "runningWorkerVersion", "targetWorkerImageId", "workerHealth", "writerState", "blockers",
                 "recoveryStage",
                 "projectKey", "volumeKey", "volumeState", "registryChain",
                 "planId", "effects", "approvalRequired", "code", "stage",
@@ -500,6 +466,10 @@ def main(args=None):
         env_file = options.env_file.resolve(strict=True)
         context, view, stamp = inspect(env_file, options.project_name)
         if options.action in ("inspect", "status"):
+            if view["blockers"] and view["decision"] != "RESTORE_REQUIRED":
+                emit({**view, "state": "BLOCKED", "code": view["blockers"][0], "stage": options.action,
+                      "retryable": False}, as_json=options.json)
+                return 1
             emit(view, as_json=options.json)
         elif options.action == "plan":
             emit(build_plan(view, stamp, options.operation), as_json=options.json)
@@ -515,9 +485,11 @@ def main(args=None):
             result = apply(env_file, options.project_name, new_context, plan)
             emit(result, as_json=options.json)
         return 0
-    except (Blocked, OSError, ValueError, KeyError, TypeError) as error:
+    except (Blocked, OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
         code = error.code if isinstance(error, Blocked) else "G7_DEPLOY_INSPECT_BLOCKED"
-        emit({"state": "BLOCKED", "code": code, "stage": options.action,
+        emit({"state": "BLOCKED", "workerState": "CONFIG_MISMATCH" if code == "G7_DEPLOY_CONFIG_MISMATCH"
+              else "WRITER_RUNNING" if code == "G7_DEPLOY_WRITER_RUNNING" else "BLOCKED",
+              "workerHealth": "NOT_VERIFIED", "blockers": [code], "code": code, "stage": options.action,
               "retryable": code not in ("G7_DEPLOY_RESTORE_REQUIRED", "G7_UPGRADE_RESTORE_REQUIRED"),
               "nextAction": _field_action(code)}, as_json=options.json)
         return 1

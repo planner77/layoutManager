@@ -36,6 +36,151 @@ def config():
         "volumes": {"data": {"name": "synthetic-209"}}}
 
 
+class InventoryTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = APP.split(":")[0]
+        self.config = config()
+        self.config["name"] = "fixture"
+        services = self.config["services"]
+        env = services["migrate"]["environment"]
+        env.update(DATABASE_URL="file:/data/db/cad.sqlite", CAD_STORAGE_PATH="/data/cad")
+        self.images, self.rows = {}, {}
+        self.ids = {}
+        for n, (service, role) in enumerate(upgrade.ROLES.items()):
+            ref = self.repo + "@sha256:" + str(n)*64
+            if n < 2:
+                env[upgrade.IDENTITY[n]] = ref
+            im = image(role)
+            im["Id"] = "sha256:" + str(n+3)*64
+            im["RepoDigests"] = [ref]
+            im["Config"].update(User="cad", Cmd=[], Entrypoint=["node"])
+            self.images[ref] = self.images[im["Id"]] = im
+            self.ids[service] = str(n+6)*64
+            services[service] = dict(image=ref, volumes=copy.deepcopy(services["migrate"]["volumes"]))
+        env.update(SCENE_AUTO_BUILD_ENABLED="true", SCENE_CPU_WORKER_ENABLED="true",
+                   G7_RUNTIME_ORIGIN="http://localhost", G7_RUNTIME_ALLOW_HTTP="true")
+        for s, svc in services.items():
+            svc["environment"] = env.copy()
+            cid = self.ids[s]
+            labels = {"com.docker.compose."+k: v for k,v in
+                      (("project", "fixture"), ("service", s), ("container-number", "1"), ("oneoff", "False"))}
+            self.rows[cid] = dict(Id=cid, Image=self.images[svc["image"]]["Id"], Name="/"+s, RestartCount=0,
+                State=dict(Running=False, Status="exited", StartedAt="one", FinishedAt="two",
+                           Paused=False, Restarting=False, Dead=False),
+                Mounts=[dict(Type="volume", Name="synthetic-209", RW=True, Destination="/data")],
+                Config=dict(Labels=labels, Env=[k+"="+v for k,v in env.items()], User="cad", Cmd=[], Entrypoint=["node"]))
+        services["app"]["depends_on"] = {"migrate": {"condition": "service_completed_successfully"}}
+        services["migrate"].update(entrypoint=["node", "--import", "tsx", "scripts/g7-greenfield.ts"], command=["auto"])
+        self.rows[self.ids["migrate"]]["Config"].update(Entrypoint=services["migrate"]["entrypoint"], Cmd=["auto"])
+        self.worker = self.rows[self.ids["cpu-worker"]]
+        self.worker["HostConfig"] = dict(NetworkMode="none", ReadonlyRootfs=True, Init=True, CapDrop=["ALL"],
+            CapAdd=None, Privileged=False, SecurityOpt=["no-new-privileges:true"], Memory=1024,
+            PidsLimit=64, NanoCpus=10**9, RestartPolicy=dict(Name="on-failure", MaximumRetryCount=3))
+        self.service = services["cpu-worker"]
+        self.service.update(profiles=["scene-cpu-worker"], network_mode="none", read_only=True, init=True,
+            cap_drop=["ALL"], security_opt=["no-new-privileges:true"], restart="on-failure:3",
+            mem_limit="1024", pids_limit=64, cpus=1)
+        self.install = dict(version="0.58.1", appImage=services["app"]["image"],
+                            migratorImage=services["migrate"]["image"], sourceCommit=SOURCE)
+        self.active = True
+        self.reverse = False
+        self.duplicate = False
+        self.absent = False
+
+    def observe(self):
+        def runner(cmd):
+            self.assertFalse(set(cmd) & {"stop", "create", "up", "pull", "start"})
+            if "config" in cmd:
+                self.assertIn("--profile", cmd)
+                result = self.config
+            elif cmd[1:3] == ["image", "inspect"]:
+                result = [self.images[cmd[-1]]]
+            elif cmd[1:3] == ["container", "inspect"]:
+                result = [] if self.absent else [self.rows[cmd[-1]]]
+            elif cmd[1] == "ps":
+                ids = list(self.rows)
+                return subprocess.CompletedProcess(cmd, 0, "\n".join(ids[::-1] if self.reverse else ids))
+            elif "ps" in cmd:
+                cid = self.ids[cmd[-1]]
+                result = cid if cid in self.rows else ""
+                if self.duplicate and cmd[-1] == "cpu-worker":
+                    result += "\n"+"a"*64
+                return subprocess.CompletedProcess(cmd, 0, result)
+            else:
+                self.assertIn("volume-nocopy", " ".join(cmd))
+                result = {"current": self.install}
+            return subprocess.CompletedProcess(cmd, 0, json.dumps(result))
+        active = copy.deepcopy(self.config)
+        if not self.active:
+            del active["services"]["cpu-worker"]
+        with patch.object(Path, "read_bytes", return_value=b"private"):
+            return upgrade.observe(["docker", "compose", "--env-file", "synthetic"], active,
+                                   dict(Name="synthetic-209", Driver="local"), runner)
+
+    def test_disabled_missing_mismatch_and_non_worker_writer(self):
+        del self.rows[self.ids["cpu-worker"]]
+        self.assertEqual(self.observe()["view"]["workerState"], "MISSING")
+        self.active = False
+        self.assertEqual(self.observe()["blocked"], "CONFIG_MISMATCH")
+        for service in self.config["services"].values():
+            for flag in upgrade.FLAGS:
+                service["environment"][flag] = "false"
+        del self.images[self.service["image"]]
+        self.assertEqual(self.observe()["view"]["workerState"], "DISABLED")
+        for bad in ("true", "TRUE", None, "1"):
+            self.service["environment"][upgrade.FLAGS[0]] = bad
+            self.assertEqual(self.observe()["blocked"], "CONFIG_MISMATCH")
+        self.service["environment"][upgrade.FLAGS[0]] = "false"
+        self.rows[self.ids["migrate"]]["State"].update(Running=True, Status="running")
+        self.assertEqual(self.observe()["blocked"], "WRITER_RUNNING")
+
+    def test_stopped_worker_stable_order_and_generation(self):
+        observed = self.observe()
+        self.assertEqual(observed["view"]["workerState"], "STOPPED")
+        self.reverse = True
+        stamp = upgrade.fingerprint(observed["stamp"])
+        self.assertEqual(stamp, upgrade.fingerprint(self.observe()["stamp"]))
+        for row, key, value in ((self.worker, "RestartCount", 1), (self.worker["State"], "StartedAt", "new"),
+                                (self.worker["State"], "FinishedAt", "later")):
+            with patch.dict(row, {key: value}):
+                self.assertNotEqual(stamp, upgrade.fingerprint(self.observe()["stamp"]))
+        self.worker["State"].update(Running=True, Status="running")
+        self.assertEqual(self.observe()["blocked"], "WRITER_RUNNING")
+        self.rows[self.ids["app"]]["State"].update(Running=True, Status="running")
+        self.assertEqual(self.observe()["view"]["workerState"], "RUNNING")
+        self.assertIsNone(self.observe()["blocked"])
+        self.assertNotEqual(stamp, upgrade.fingerprint(self.observe()["stamp"]))
+
+    def test_fail_closed_wrong_role_state_mount_digest_and_disappearance(self):
+        worker = self.worker
+        im = self.images[worker["Image"]]
+        for row, key, value in (
+                (im, "Architecture", "arm64"), (im, "RepoDigests", []),
+                (im["Config"]["Labels"], "com.planner77.g7.image-role", "app"),
+                (im["Config"]["Labels"], "org.opencontainers.image.revision", "f"*40),
+                (im["Config"]["Labels"], "org.opencontainers.image.version", "0.56.0"),
+                (worker["Config"]["Labels"], "com.docker.compose.project", "other"),
+                (worker["Config"]["Labels"], "com.docker.compose.service", "app"),
+                (worker["State"], "Paused", True), (worker["State"], "Restarting", True),
+                (worker["State"], "Dead", True), (worker["State"], "Running", True),
+                (worker["HostConfig"], "NetworkMode", "bridge"), (worker["Config"], "User", "0"),
+                (worker["Mounts"][0], "RW", False), (worker["Mounts"][0], "Name", "other"),
+                (worker, "Mounts", worker["Mounts"]*2), (worker, "Image", self.rows[self.ids["app"]]["Image"])):
+            with self.subTest(key=key), patch.dict(row, {key: value}), self.assertRaises(upgrade.Blocked):
+                self.observe()
+        for key in ("absent", "duplicate"):
+            with patch.object(self, key, True), self.assertRaises(upgrade.Blocked):
+                self.observe()
+
+    def test_pin_is_not_config_id_or_an_unrelated_repository(self):
+        ref = self.service["image"]
+        for pin in (ref.split("@")[0], ref.replace(self.repo, "other/repo"), self.repo+"@"+self.worker["Image"]):
+            with self.assertRaises(upgrade.Blocked):
+                upgrade.pinned(ref, pin, self.repo, self.images.__getitem__)
+        with self.assertRaises(upgrade.Blocked):
+            upgrade.safe_diagnostic({"state": "BLOCKED", "nextAction": "secret=/private/path"})
+
+
 class PairTests(unittest.TestCase):
     def test_tagged_and_digest_references_bind_distinct_actual_ids(self):
         for refs in ((APP, MIGRATOR), (APP + "@sha256:" + "d" * 64, MIGRATOR + "@sha256:" + "e" * 64),
@@ -74,8 +219,14 @@ class PairTests(unittest.TestCase):
                 upgrade.inspect_pair(*refs, SOURCE, lambda ref: image("app" if ref == refs[0] else "migrator"))
 
 
+def observation():
+    return dict(target={"ids": {"app": image("app")["Id"], "migrate": image("migrator")["Id"]}},
+                view={"writerState": "STOPPED"}, blocked=None,
+                stamp={"inventory": {}, "installed": {"version": "0.58.1"}, "targetVersion": "0.58.1"})
+
+
 class HostTests(unittest.TestCase):
-    def invoke(self, action, *, writer=False, source_exists=True, cli_output=None, foreign_app=False):
+    def invoke(self, action, *, writer=False, source_exists=True, cli_output=None, foreign_app=False, busy=False, lost=False, drift=False):
         calls = []
         def fake(command, **kwargs):
             calls.append(command)
@@ -86,6 +237,10 @@ class HostTests(unittest.TestCase):
                 output = json.dumps([image("app" if command[-1] == APP else "migrator")])
             elif command[:3] == ["docker", "volume", "inspect"] and not source_exists:
                 raise upgrade.Blocked("G7_UPGRADE_HOST_COMMAND_FAILED")
+            elif command[:3] == ["docker", "volume", "inspect"]:
+                output = "[{}]"
+            elif command[-2:] == ["stop", "app"] and lost:
+                raise upgrade.Blocked("G7_UPGRADE_HOST_COMMAND_FAILED")
             elif command[:2] == ["docker", "ps"]:
                 output = "active-writer" if writer else ""
             elif command[-4:] == ["ps", "--all", "--quiet", "app"] and foreign_app:
@@ -93,12 +248,27 @@ class HostTests(unittest.TestCase):
             elif command[:2] == ["docker", "inspect"]:
                 output = json.dumps([{"Mounts": [{"Destination": "/data", "Type": "volume", "Name": "other-installation"}]}])
             elif command[:2] == ["docker", "run"]:
-                output = cli_output or '{"state":"G7_GREENFIELD_READY"}\n'
+                if command[-1] == "plan" and action != "plan":
+                    output = json.dumps(dict(state="RESTART_SAME_RELEASE", planId="a"*64,
+                                             **{"from": "0.58.1", "to": "0.58.1", "steps": []}))
+                else:
+                    output = cli_output or '{"state":"G7_GREENFIELD_READY"}\n'
             return subprocess.CompletedProcess(command, status, output, "")
         output = io.StringIO()
-        with patch.object(upgrade, "run", side_effect=fake), contextlib.redirect_stdout(output):
+        def observe(*args):
+            if foreign_app:
+                raise upgrade.Blocked("G7_DEPLOY_VOLUME_FOREIGN")
+            state = observation()
+            if busy:
+                state["view"]["writerState"] = "WRITER_RUNNING"
+            if drift and any(x[:2] == ["docker", "run"] for x in calls):
+                state["stamp"]["inventory"]["cpu-worker"] = {}
+            return state
+        with patch.object(upgrade, "observe", side_effect=observe), patch.object(upgrade, "run", side_effect=fake), contextlib.redirect_stdout(output):
             try:
-                result = upgrade.main([".env.example", action])
+                args = ["--approve-plan", "a"*64] if action == "apply" else (
+                    ["--backup", "a"*36, "--restore-volume", "isolated"] if action == "restore" else [])
+                result = upgrade.main([".env.example", action, *args])
             except upgrade.Blocked as error:
                 return calls, str(error), output.getvalue()
         return calls, result, output.getvalue()
@@ -108,7 +278,7 @@ class HostTests(unittest.TestCase):
         self.assertEqual(result, 0)
         stop = next(i for i, call in enumerate(calls) if call[-2:] == ["stop", "app"])
         check = next(i for i, call in enumerate(calls) if call[:2] == ["docker", "ps"])
-        execute = next(i for i, call in enumerate(calls) if call[:2] == ["docker", "run"])
+        execute = next(i for i, call in enumerate(calls) if call[:2] == ["docker", "run"] and call[-1] == "auto")
         self.assertLess(stop, check)
         self.assertLess(check, execute)
         self.assertIn(image("migrator")["Id"], calls[execute])
@@ -117,13 +287,13 @@ class HostTests(unittest.TestCase):
     def test_second_project_writer_blocks_before_migrator(self):
         calls, result, _ = self.invoke("auto", writer=True)
         self.assertEqual(result, "G7_UPGRADE_WRITER_NOT_STOPPED")
-        self.assertFalse(any(call[:2] == ["docker", "run"] for call in calls))
+        self.assertFalse(any("G7_UPGRADE_MAINTENANCE_ACK=APP_STOPPED_BY_HOST_HELPER" in call for call in calls))
 
     def test_mistyped_env_volume_never_stops_another_installation(self):
         calls, result, _ = self.invoke("auto", foreign_app=True)
-        self.assertEqual(result, "G7_UPGRADE_VOLUME_MISMATCH")
+        self.assertEqual(result, "G7_DEPLOY_VOLUME_FOREIGN")
         self.assertFalse(any(call[-2:] == ["stop", "app"] for call in calls))
-        self.assertFalse(any(call[:2] == ["docker", "run"] for call in calls))
+        self.assertFalse(any("G7_UPGRADE_MAINTENANCE_ACK=APP_STOPPED_BY_HOST_HELPER" in call for call in calls))
 
     def test_plan_is_read_only_and_missing_source_volume_cannot_create_fresh_install(self):
         calls, result, _ = self.invoke("plan")
@@ -132,7 +302,7 @@ class HostTests(unittest.TestCase):
         self.assertFalse(any("G7_UPGRADE_MAINTENANCE_ACK=APP_STOPPED_BY_HOST_HELPER" in call for call in calls))
         calls, result, _ = self.invoke("auto", source_exists=False)
         self.assertEqual(result, "G7_UPGRADE_HOST_COMMAND_FAILED")
-        self.assertFalse(any(call[:2] == ["docker", "run"] for call in calls))
+        self.assertFalse(any("G7_UPGRADE_MAINTENANCE_ACK=APP_STOPPED_BY_HOST_HELPER" in call for call in calls))
 
     def test_real_cli_plan_fields_survive_filter_and_private_fields_do_not(self):
         plan = {"state": "UPGRADE_COMPATIBLE", "planId": "d" * 64, "from": "0.56.0",
@@ -162,6 +332,18 @@ class HostTests(unittest.TestCase):
                 self.assertEqual(output, "")
                 self.assertTrue(any(call[:2] == ["docker", "run"] for call in calls))
 
+    def test_all_direct_entrypoints_block_before_stop(self):
+        for action in ("auto", "apply", "restore"):
+            for case in ("busy", "foreign_app"):
+                calls, result, _ = self.invoke(action, **{case: True})
+                self.assertIn(result, ("G7_DEPLOY_WRITER_RUNNING", "G7_DEPLOY_VOLUME_FOREIGN"))
+                self.assertFalse(any("stop" in cmd or "create" in cmd for cmd in calls))
+        for case in ("lost", "drift"):
+            calls, result, _ = self.invoke("auto", **{case: True})
+            self.assertNotEqual(result, 0)
+            self.assertEqual(any("stop" in cmd for cmd in calls), case == "lost")
+            self.assertFalse(any("G7_UPGRADE_MAINTENANCE_ACK=APP_STOPPED_BY_HOST_HELPER" in cmd for cmd in calls))
+
     def test_restore_racing_existing_volume_never_mkdir_or_chown(self):
         calls = []
         def fake(command, **kwargs):
@@ -175,10 +357,12 @@ class HostTests(unittest.TestCase):
                 # Another actor created this name after our ls check. Docker
                 # create is idempotent; it MUST NOT authorize touching its data.
                 output = json.dumps([{"Labels": {"owner": "someone-else"}}])
+            elif command[:3] == ["docker", "volume", "inspect"]:
+                output = "[{}]"
             return subprocess.CompletedProcess(command, 0, output, "")
-        with patch.object(upgrade, "run", side_effect=fake), self.assertRaisesRegex(upgrade.Blocked, "RESTORE_TARGET_NOT_EMPTY"):
+        with patch.object(upgrade, "observe", side_effect=lambda *args: observation()), patch.object(upgrade, "run", side_effect=fake), self.assertRaisesRegex(upgrade.Blocked, "RESTORE_TARGET_NOT_EMPTY"):
             upgrade.main([".env.example", "restore", "--backup", "a" * 36, "--restore-volume", "new-recovery"])
-        self.assertFalse(any(call[:2] == ["docker", "run"] for call in calls))
+        self.assertFalse(any("G7_UPGRADE_MAINTENANCE_ACK=APP_STOPPED_BY_HOST_HELPER" in call for call in calls))
 
 
 if __name__ == "__main__":
