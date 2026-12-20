@@ -8,9 +8,9 @@
 
 ## 실행 계약
 
-### #286 적용 전의 수동 보완
+### #286 자동 선택과 명시 시험
 
-[경로별 판정표와 사용 예시](Issue286.md)를 먼저 확인한다. 0.64.2에서 Viewer 본체·Scene 목록·두 G7 스크립트를 단독 변경하면 기본 6개만 계획될 수 있다. `scene-payload.ts`의 추가 시험 요구만으로 Scene 위험까지 판정되지는 않는다. 해당 경로의 기술 위험과 UI 시험을 명시하고 `plan`의 필수 ID·인자·누락 사유를 검토한다. 자동 매핑 확대는 구현 예정이며 [기준선 결과](IssueEvidence/286.md)와 구분한다.
+[자동 판정표와 명령 예시](Issue286.md)를 따른다. Viewer 본체·목록 상태·Scene payload는 scene, G7 배포와 업그레이드는 deploy다. UI는 위험별 고정 시험과 별도로 `--unit`과 `--e2e`가 모두 필요하다. 누락된 인자는 필수 `affected-review`의 `missing`에서 확인한다. 다른 기술 위험과 검토 등급은 필요한 만큼 올린다. [기준선과 재시험](IssueEvidence/286.md)
 
 `src/scripts/` 아래 단일 CLI와 package script를 둔다. 예시 계약은 `npm run verify:local -- --issue 281 --profile standard --base <sha>`이며 구현의 최종 help와 Operation에 정확한 옵션을 기록한다. 프로파일은 docs/standard/high-risk/release, plan 모드는 실행할 ID/명령/선정 사유/필수 여부를 표시한다. 회귀 조회는 Issue 번호/모듈/오류 코드로 IssueEvidence와 FailureLedger를 검색하며 shell 문자열 실행을 사용하지 않는다.
 

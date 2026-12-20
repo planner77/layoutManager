@@ -4,7 +4,7 @@ R0/R1은 root 통합, R2/R3는 root와 독립 QA를 기본 적용한다. 역할�
 
 ## 착수와 검증
 
-**#286 적용 전 주의.** 검사 대상 파일을 확인한 뒤 라우터의 `--risk R2`(Scene) 또는 `--risk R3`(G7 배포·검증기)를 지정한다. 검증 CLI에는 별도로 `--profile high-risk`와 `--risk scene` 또는 `--risk deploy`를 준다. UI 변경은 관련 `--unit`과 `--e2e`를 함께 지정한다. 검토 계획과 실행 명령은 서로 독립적이다. [경로별 예시와 필수 검사 ID](Issue286.md)를 참고한다.
+[#286 경로별 실행 예시](Issue286.md)에서 자동 위험과 검사 ID를 확인한다. 일반 UI는 R1·standard, Viewer 본체와 Scene은 R2·high-risk, G7 배포와 검증기는 R3·high-risk가 하한이다. 경로에 없는 위험은 검증기의 `--risk`와 라우터의 검토 등급에 각각 반영한다. UI의 `--unit`과 `--e2e`는 직접 선택한다. `PLAN` 이후 독립 검토자의 실제 결과와 같은 소스의 실행 증거를 확인한다.
 
 1. Issue·기준 SHA·변경 경로·필수 AC/TC·이전 실패를 확인한다. 자동 감지와 사용자 위험을 합치고 높은 위험을 적용한다.
 2. `npm --prefix src run verify:local -- lookup --query <issue/module/code> --format json`에서 소스·줄·재시험 근거를 찾는다. `--limit`로 일반 결과 수를 조정한다. 강제 항목과 생략 수는 별도다. `verify:local index`는 Git 제외 검색 캐시를 재생성한다. 누락·오래된 캐시는 원본을 읽는다. 필수 결과가 상한을 넘으면 REFINE_QUERY와 종료 2를 반환한다. 조회 범위를 좁혀 원본을 확인한다.

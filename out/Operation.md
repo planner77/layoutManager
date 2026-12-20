@@ -90,13 +90,16 @@ Git archive와 출고 로그를 접근 제한된 작업 폴더에 둔다. #201�
 
 ### 로컬 실행 예시
 
-**0.64.2에서 #287·#289를 시작할 때** [#286 현재 적용 절차](Issue286.md)를 먼저 읽는다. Viewer·목록·Scene·G7 파일은 현재 자동 선택에서 일부 빠질 수 있다. `plan`의 종료값이 0이어도 필수 ID와 `missing`을 확인한다. 사용자가 직접 지정하는 시험 경로는 `src/` 기준이다. 예를 들어 G7 호스트 배포 스크립트만 바꿨다면 변경 전 SHA를 `base`에 저장한 뒤 아래 명령으로 조회한다.
+**변경 영향 확인** · [#286 자동 판정표와 일반 UI·Viewer·Scene·G7 예시](Issue286.md)를 따른다. 첫 변경 전 SHA를 `base`에 저장한다. G7 배포 스크립트만 변경했다면 deploy가 자동 선택된다.
 
 ```bash
-python3 src/scripts/verify_local.py plan --issue 287 --base "$base" --profile high-risk --risk deploy
+args=(--issue 287 --base "$base" --profile high-risk)
+python3 src/scripts/verify_local.py plan "${args[@]}"
+# deploy, 두 G7 정책, affected-browser, oci-negative, docker-roles 및 필수 누락 없음 확인 후
+python3 src/scripts/verify_local.py run "${args[@]}" --failure-summary
 ```
 
-두 G7 정책 검사와 Docker 역할 검사가 있는지 확인한다. 이 절차는 개발용 검사 계획을 출력하며 운영 배포를 실행하지 않는다.
+계획 종료값 0이어도 `missing`이 있으면 실행 준비를 보완한다. 이 명령은 개발용 검사만 수행한다.
 
 로컬 검증은 Python 3.12와 Node 22.14 이상 23 미만, npm lockfile 의존성, Docker Engine/Compose를 사용한다. 실제 시험 환경은 Python 3.12.3 / Node 22.14.0 / Docker 29.8.0 / Compose 5.5.1이며 실행별 관측 버전은 증거 JSON에 기록한다.
 
@@ -108,7 +111,7 @@ npm --prefix src run verify:local -- run --issue 281 --profile high-risk --base 
 npm --prefix src run verify:local -- lookup --query 281
 ```
 
-`--unit tests/unit/<name>.test.ts` / `--e2e tests/e2e/<name>.spec.ts`로 실제 변경의 회귀를 추가 지정할 수 있다. 현재 선택기가 미매핑으로 인식한 UI/로직은 관련 시험을 지정하기 전 NOT RUN으로 차단된다. 인식이 누락된 영역은 위 #286 절차로 보완한다. 문서 검토는 `--docs-review "root: 링크와 요구·정책 정합성 검토 완료"`처럼 실제 검토자와 결론을 기록한다(사람/에이전트 구분 유지, Owner 예외 승인이나 서명으로 해석하지 않음). `--risk db`, `--risk auth`, `--risk scene`, `--risk worker` 등은 위험을 추가한다. 문서만 바뀌면 `--profile docs`, 일반 변경은 `standard`, 고위험은 `high-risk`, 출고 준비 검사에는 `release`를 사용한다. 앱 빌드와 Browser에는 Node 의존성/Prisma Client와 설치된 Playwright Chromium이 필요하다. 필요할 때 `PLAYWRIGHT_CHROMIUM_EXECUTABLE`로 로컬 실행 파일을 지정한다. 실데이터/운영 환경변수는 전달하지 않는다. 로그는 `data/verify-local`에 보존하며 그 자체를 Git에 넣지 않는다. Issue별 정본은 `out/IssueEvidence/<번호>.md`다. 종료0과 시나리오 PASS는 해당 로컬 범위에만 적용한다. 미실행/실패 시 로그·원인·보완 commit·재시험 run을 후속 append로 연결한다.
+`--unit tests/unit/<name>.test.ts` / `--e2e tests/e2e/<name>.spec.ts`로 실제 변경의 회귀를 지정한다. UI는 두 옵션 중 하나라도 없으면 `affected-review`가 필수 NOT RUN으로 차단한다. 경로는 src 기준이다. 문서 검토는 `--docs-review "root: 링크와 요구·정책 정합성 검토 완료"`처럼 실제 검토자와 결론을 기록한다(사람/에이전트 구분 유지, Owner 예외 승인이나 서명으로 해석하지 않음). `--risk db`, `--risk auth`, `--risk scene`, `--risk worker` 등은 위험을 추가한다. 문서만 바뀌면 `--profile docs`, 일반 변경은 `standard`, 고위험은 `high-risk`, 출고 준비 검사에는 `release`를 사용한다. 앱 빌드와 Browser에는 Node 의존성/Prisma Client와 설치된 Playwright Chromium이 필요하다. 필요할 때 `PLAYWRIGHT_CHROMIUM_EXECUTABLE`로 로컬 실행 파일을 지정한다. 실데이터/운영 환경변수는 전달하지 않는다. 로그는 `data/verify-local`에 보존하며 그 자체를 Git에 넣지 않는다. Issue별 정본은 `out/IssueEvidence/<번호>.md`다. 종료0과 시나리오 PASS는 해당 로컬 범위에만 적용한다. 미실행/실패 시 로그·원인·보완 commit·재시험 run을 후속 append로 연결한다.
 
 
 실행 JSON은 `data/verify-local/<run-id>.json`, 마스킹 로그는 같은 경로 아래 실행별 디렉터리에 저장하고 MD에는 경로와 SHA256를 남긴다. 원본 실행은 수정하지 않고 `annotate`로 원인·보완·추가 회귀·실제 PASS 재시험을 연결한다. 예를 들어 `npm --prefix src run verify:local -- annotate --issue 281 --run-id <실패-run-id> --cause "확인한 원인" --fix "보완 commit 또는 pending + fingerprint" --regression "추가한 회귀" --retest <PASS-run-id>`를 사용한다. 미해결이면 `--retest pending`을 기록한다. SHA/checksum과 검토자 문자열은 Owner 서명이나 출고 승인 증거가 아니다.

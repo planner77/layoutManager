@@ -354,7 +354,8 @@ def verify_run(value: str, state: dict, recovery_input: str | None = None) -> tu
         if case.get('id') in required:
             spec = expected[case['id']]
             need(case.get('required') is True and not spec.get('missing')
-                 and case.get('argv') == spec['argv'] and case.get('cwd') == spec['cwd'],
+                 and case.get('argv') == spec['argv'] and case.get('cwd') == spec['cwd']
+                 and case.get('why') == spec.get('why'),
                  'VERIFY_CASE_DOWNGRADED')
         if case.get('required'):
             need(case.get('status') == 'PASS' and case.get('exit_code') == 0
@@ -366,6 +367,8 @@ def verify_run(value: str, state: dict, recovery_input: str | None = None) -> tu
                  and log.stat().st_size <= 64 * 1024 * 1024
                  and file_sha(log) == case['logSha256'], 'VERIFY_LOG_BYTES')
     need(required <= seen, 'VERIFY_CASE_MISSING')
+    need([case['id'] for case in cases if case['id'] in required] == list(expected),
+         'VERIFY_CASE_DOWNGRADED')
     return run, file_sha(file)
 
 

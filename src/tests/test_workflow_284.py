@@ -70,6 +70,23 @@ class WorkflowDocs(unittest.TestCase):
 
 
 class ContextAndRouting(unittest.TestCase):
+    def test_286_route_and_independent_review(self):
+        for path, risk in (("src/features/cad-viewer/viewer.tsx", "R2"),
+                           ("src/features/cad-list/scene-build-status.tsx", "R2"),
+                           ("src/domain/scene-payload.ts", "R2"),
+                           ("src/scripts/g7-deploy.py", "R3"), ("src/scripts/g7-upgrade.py", "R3"),
+                           ("src/viewers/core/source.ts", "R2"), ("src/server/scene/x.ts", "R2"),
+                           ("src/features/master/display.tsx", "R1"), ("out/scene-note.md", "R0")):
+            with self.subTest(path=path):
+                options = dict(paths=[path], declared="R0", approved_pilot=True, already_open=0, already_created=0)
+                auto = routing.route(**options, mode="auto", independent_available=True)
+                self.assertEqual(auto["risk"], risk)
+                required = risk in ("R2", "R3")
+                self.assertEqual(auto["rolePlan"], ["reviewer"] if required else [])
+                for mode, available in (("single", True), ("auto", False)):
+                    result = routing.route(**options, mode=mode, independent_available=available)
+                    self.assertEqual(result["status"], "BLOCKED" if required else "PLAN")
+
     def test_cli_defaults_to_approved_auto_and_supports_per_run_rollback(self):
         def invoke(paths, *options):
             argv = ["workflow_route.py", "--base", "a" * 40, "--risk", "R0", *options]
@@ -129,6 +146,15 @@ class ContextAndRouting(unittest.TestCase):
                     path = fixture / rel
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_text("fixture")
+                for path, level in (("src/domain/scene-payload.ts", "R2"), ("src/scripts/g7-deploy.py", "R3")):
+                    state["paths"] = [path]
+                    with self.assertRaisesRegex(ValueError, "below source classification"):
+                        context.seal({**plan, "risk": "R1"}, state["base"])
+                    with self.assertRaisesRegex(ValueError, "high-risk"):
+                        context.seal({**plan, "risk": level, "verification": {"profile": "standard", "reason": "test"}},
+                                     state["base"])
+                    context.seal({**plan, "risk": level}, state["base"])
+                state["paths"] = []
                 packet = context.seal(plan, state["base"])
                 slice_ = context.view(packet, "reviewer", "a" * 64)
                 self.assertEqual([case["tc"] for case in slice_["cases"]], ["TC01"])

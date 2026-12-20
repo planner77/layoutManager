@@ -336,6 +336,7 @@ class ReleaseSelectedTests(unittest.TestCase):
             e2e.parent.mkdir(parents=True)
             unit.write_text('synthetic')
             e2e.write_text('synthetic')
+            e2e.with_name('master-migration.spec.ts').touch()
             linked = unit.with_name('link.test.ts')
             linked.symlink_to(unit)
             with mock.patch.object(release.verify_local, 'SRC', src):
@@ -350,6 +351,7 @@ class ReleaseSelectedTests(unittest.TestCase):
                            {'unit': ['/tmp/tree.test.ts'], 'e2e': []},
                            {'unit': ['tests/e2e/tree.spec.ts'], 'e2e': []},
                            {'unit': [], 'e2e': ['--config=other.spec.ts']},
+                           {'unit': [], 'e2e': ['tests/e2e/master-migration.spec.ts']},
                            {'unit': [True], 'e2e': []}]
                 for value in invalid:
                     with self.subTest(value=value), self.assertRaises(ValueError):
@@ -370,10 +372,11 @@ class ReleaseSelectedTests(unittest.TestCase):
             digest = hashlib.sha256(log.read_bytes()).hexdigest()
             source = {'base': 'c' * 40, 'head': 'a' * 40, 'tree': 'b' * 40,
                       'fingerprint': 'd' * 64, 'dirty': False,
-                      'paths': ['src/domain/version-tree.ts', 'src/server/cad-business/tree-service.ts']}
+                      'paths': ['src/domain/version-tree.ts', 'src/server/cad-business/tree-service.ts',
+                                'src/features/cad-viewer/viewer.tsx', 'src/scripts/g7-deploy.py']}
             state = {'commit': source['head'], 'tree': source['tree']}
             environment = {'node': 'v22.14.0', 'docker_server': '29.8.0'}
-            metadata = {'profile': 'release', 'source': source, 'risks': ['auth', 'db'],
+            metadata = {'profile': 'release', 'source': source, 'risks': ['auth', 'db', 'deploy', 'scene'],
                         'synthetic_auth_clock': 'native', 'selected_tests': selections,
                         'environment': environment}
             with mock.patch.object(release, 'ROOT', root), \
@@ -395,6 +398,18 @@ class ReleaseSelectedTests(unittest.TestCase):
                     with mock.patch.object(release.recovery, 'private_file', return_value=path):
                         return release.verify_run(str(path), state, 'synthetic-proof')
                 check(run)
+                for field, replacement, code in (
+                    ('risks', ['auth', 'db'], 'RISK_DOWNGRADED'),
+                    ('source', {**source, 'head': 'e' * 40}, 'RUN_SOURCE'),
+                    ('source', {**source, 'fingerprint': 'f' * 64}, 'RUN_SOURCE'),
+                    ('environment', {'node': 'v22.15.0'}, 'RUN_ENVIRONMENT'),
+                ):
+                    altered = copy.deepcopy(run)
+                    for side in ('start', 'end'):
+                        altered[side][field] = replacement
+                    with self.subTest(field=field), self.assertRaisesRegex(release.Halt, 'VERIFY_' + code):
+                        check(altered)
+
                 def change_selection(value):
                     for key in ('start', 'end'):
                         value[key]['selected_tests']['unit'] = ['tests/integration/other.test.ts']
@@ -409,6 +424,10 @@ class ReleaseSelectedTests(unittest.TestCase):
                     lambda v: v['end']['selected_tests'].update(unit=[]),
                     lambda v: v['start'].update(selected_tests=None),
                     change_selection, remove_metadata,
+                    lambda v: v['cases'].reverse(),
+                    lambda v: v['cases'][0].update(why='unrelated'),
+                    lambda v: v['cases'].pop(),
+                    lambda v: remove_test(v, 'tests/integration/scene-persistence.test.ts'),
                     lambda v: remove_test(v, 'tests/integration/tree.test.ts'),
                     lambda v: remove_test(v, 'tests/integration/g7-runtime-auth.test.ts'),
                     lambda v: next(c for c in v['cases'] if c['id'] == 'selected-browser')['argv'].append('--config=foreign.ts'),

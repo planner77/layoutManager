@@ -43,6 +43,177 @@ class VerifyLocalContract(unittest.TestCase):
         return subprocess.run([sys.executable, str(CLI), *args, "--root", str(root)],
                               cwd=root, capture_output=True, text=True, env=env)
 
+    def test_286_single_path_required_manifest(self):
+        base = {"preflight", "prisma-generate", "typecheck", "lint", "build", "app-smoke"}
+        common = {"g7-policy", "g7-upgrade-policy", "oci-negative", "docker-roles"}
+        scene = {"affected-integration", "scene-browser", "scene-worker-integration",
+                 "scene-worker-oci", "scene-http-oci-viewer"}
+        for path, risk, ui in (
+            ("src/features/cad-viewer/viewer.tsx", "scene", True),
+            ("src/features/cad-list/scene-build-status.tsx", "scene", True),
+            ("src/domain/scene-payload.ts", "scene", False),
+            ("src/viewers/core/source.ts", "scene", False),
+            ("src/server/scene/scene-repository.ts", "scene", False),
+            ("src/scripts/g7-deploy.py", "deploy", False),
+            ("src/scripts/g7-upgrade.py", "deploy", False),
+            ("src/scripts/verify_local.py", "deploy", False),
+        ):
+            with self.subTest(path=path):
+                risks, _ = VERIFY.infer_risks([path], [], "high-risk")
+                self.assertEqual(risks, [risk])
+                for profile in ("standard", "docs"):
+                    with self.assertRaises(ValueError):
+                        VERIFY.infer_risks([path], [], profile)
+                unit = ["tests/unit/viewer-source.test.ts"] if ui else []
+                browser = ["tests/e2e/viewer.spec.ts"] if ui else []
+                plan = VERIFY.manifest("high-risk", risks, [path], selected_unit=unit, selected_e2e=browser)
+                cases = {c["id"]: c for c in plan if c["required"]}
+                expected = base | common | (scene if risk == "scene" else {"affected-browser"})
+                if ui:
+                    expected.add("selected-browser")
+                if path.endswith("verify_local.py"):
+                    expected.update({"cli-contract", "workflow-contract"})
+                self.assertEqual(set(cases), expected)
+                self.assertEqual(len(cases), len(plan))
+                if risk == "scene":
+                    self.assertEqual(cases["affected-integration"]["argv"],
+                                     ["npx", "vitest", "run", "tests/integration/scene-persistence.test.ts", *unit])
+                if ui:
+                    self.assertEqual(cases["selected-browser"]["argv"], ["npx", "playwright", "test", *browser, "--reporter=line"])
+
+    def test_286_ui_selection_is_independent_of_risk(self):
+        for path in ("src/features/master/page.tsx", "src/features/master/unknown.ts",
+                     "src/features/master/theme.css", "src/features/cad-viewer/viewer.tsx",
+                     "src/features/cad-list/scene-build-status.tsx", "src/components/auth.tsx",
+                     "src/app/scene-preview/page.tsx"):
+            for unit, browser, missing in ((False, False, "--unit, --e2e"), (True, False, "--e2e"),
+                                           (False, True, "--unit"), (True, True, None)):
+                with self.subTest(path=path, missing=missing):
+                    risks, _ = VERIFY.infer_risks([path], [], "high-risk")
+                    profile = "high-risk" if risks else "standard"
+                    selections = dict(selected_unit=["tests/unit/master-tree.test.ts"] if unit else [],
+                                      selected_e2e=["tests/e2e/master.spec.ts"] if browser else [])
+                    plan = VERIFY.manifest(profile, risks, [path], **selections)
+                    cases = {c["id"]: c for c in plan if c["required"]}
+                    self.assertEqual(cases.get("affected-review", {}).get("missing"), missing)
+                    if not risks:
+                        self.assertFalse({"docker-roles", "scene-browser", "affected-browser"} & cases.keys())
+        paths = ["src/features/master/master-tree.ts"]
+        plan = VERIFY.manifest("standard", [], paths)
+        self.assertEqual([c["missing"] for c in plan if c["id"] == "affected-review"], ["--unit"])
+        self.assertNotIn("affected-review", [c["id"] for c in VERIFY.manifest(
+            "standard", [], paths, selected_unit=["tests/unit/master-tree.test.ts"])])
+
+    def test_286_union_and_boundary(self):
+        self.assertEqual(VERIFY.infer_risks(["src/domain/scenery.ts", "src/scripts/g7-upgrade-old.py",
+                                            "out/scene-plan.md"], [], "standard")[0], [])
+        paths = ["src/features/cad-viewer/viewer.tsx", "src/scripts/g7-upgrade.py"]
+        risks, _ = VERIFY.infer_risks(paths, ["worker", "auth", "auth"], "high-risk")
+        self.assertEqual(risks, ["auth", "deploy", "scene", "worker"])
+        plan = VERIFY.manifest("high-risk", risks, paths)
+        ids = [c["id"] for c in plan]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(next(c["missing"] for c in plan if c["id"] == "affected-review"), "--unit, --e2e")
+        for gate in ("scene-worker-oci", "scene-http-oci-viewer"):
+            self.assertLess(ids.index("docker-roles"), ids.index(gate))
+        self.assertTrue({"worker-release-contract", "g7-browser", "affected-browser"} <= set(ids))
+
+    def test_286_git_union_preserves_both_rename_ends(self):
+        root, _ = self.fixture_root()
+
+        def git(*args):
+            return subprocess.check_output(["git", "-c", "user.name=Fixture", "-c",
+                                            "user.email=fixture@example.invalid", *args], cwd=root, text=True).strip()
+
+        def write(rel):
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(rel)
+
+        outgoing, incoming = "src/domain/scene-old.ts", "src/scripts/g7-deploy.py"
+        old, new = "src/scripts/plain.py", "src/domain/plain.ts"
+        deleted, edited = "src/viewers/core/source.ts", "src/features/master/view.tsx"
+        for path in (outgoing, old, deleted, edited):
+            write(path)
+        git("add", ".")
+        git("commit", "-qm", "known paths")
+        base = git("rev-parse", "HEAD")
+        write("out/Guide.md")
+        git("add", "out/Guide.md")
+        git("commit", "-qm", "committed change")
+        git("mv", outgoing, new)
+        git("mv", old, incoming)
+        (root / deleted).unlink()
+        (root / edited).write_text("unstaged")
+        for path in ("src/server/auth.ts", "src/generated/client.ts", "src/generated/AGENTS.md",
+                     "out/FailureLedger.md", "out/IssueEvidence/286.md", "src/test-results/trace.zip"):
+            write(path)
+        with patch.object(VERIFY, "ROOT", root):
+            paths = VERIFY.source_state(base)["paths"]
+            with self.assertRaises(ValueError):
+                VERIFY.source_state("not-a-sha")
+        self.assertEqual(set(paths), {outgoing, incoming, old, new, deleted, edited, "out/Guide.md",
+                                     "src/server/auth.ts", "src/generated/AGENTS.md"})
+        self.assertEqual(VERIFY.infer_risks(paths, [], "high-risk")[0], ["auth", "deploy", "scene"])
+
+    def test_286_plan_run_selection_and_order(self):
+        root, base = self.fixture_root()
+        unit, e2e = "tests/unit/view.test.ts", "tests/e2e/view.spec.ts"
+        for name in (unit, e2e, "features/cad-viewer/viewer.tsx"):
+            path = root / "src" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("fixture")
+        args = ["--issue", "286", "--base", base, "--profile", "high-risk", "--risk", "deploy",
+                "--unit", unit, "--e2e", e2e]
+        # Exercise CLI planning and dispatch, substituting only the expensive gate bodies.
+        def execute(case, *_):
+            return {**case, "status": "PASS", "exit_code": 0}
+        with (patch.object(VERIFY, "ROOT", root), patch.object(VERIFY, "SRC", root / "src"),
+              patch.object(VERIFY, "run_case", side_effect=execute) as dispatch,
+              patch.object(VERIFY, "append_evidence") as append, patch.object(VERIFY, "probe", return_value="fixture")):
+            for mode in ("plan", "run"):
+                with patch.object(sys, "argv", [str(CLI), mode, *args]), contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(VERIFY.main(), 0)
+                    if mode == "plan":
+                        plan = json.loads(output.getvalue())
+        actual = append.call_args.args[1]
+        self.assertEqual(plan["selected_tests"], {"unit": [unit], "e2e": [e2e]})
+        for side in ("start", "end"):
+            self.assertEqual(plan["selected_tests"], actual[side]["selected_tests"])
+            self.assertEqual(actual[side]["risks"], ["deploy", "scene"])
+        self.assertEqual([call.args[0]["id"] for call in dispatch.call_args_list], [c["id"] for c in plan["cases"]])
+        for key in ("id", "argv", "cwd", "required", "why"):
+            self.assertEqual([c[key] for c in plan["cases"]], [c[key] for c in actual["cases"]])
+
+    def test_286_nonpass_and_source_drift_block_run(self):
+        root, base = self.fixture_root()
+        with patch.object(VERIFY, "SRC", root / "src"):
+            plan = VERIFY.manifest("standard", [], [], selected_e2e=["tests/e2e/view.spec.ts"])
+            browser = next(c for c in plan if c["id"] == "selected-browser")
+            self.assertIn("missing", browser)
+        with patch.object(VERIFY.shutil, "which", return_value=None):
+            unavailable = VERIFY.manifest("standard", [], [])[0]
+        for kind, item, status in (
+            ("missing", unavailable, "NOT RUN"),
+            ("runner", browser, "NOT RUN"),
+            ("failure", VERIFY.command([sys.executable, "-c", "raise SystemExit(7)"]), "FAIL"),
+            ("timeout", VERIFY.command([sys.executable, "-c", "import time; time.sleep(30)"], timeout=0.1), "NOT RUN"),
+            ("skip", {**VERIFY.command([]), "skip": "fixture"}, "SKIP"),
+            ("stale", VERIFY.command([sys.executable, "-c", "open('drift.ts','w').close()"]), "PASS"),
+        ):
+            with (self.subTest(kind=kind), patch.object(VERIFY, "ROOT", root),
+                  patch.object(VERIFY, "SRC", root / "src"), patch.object(VERIFY, "LOGS", root / "data"),
+                  patch.object(VERIFY, "probe", return_value="fixture"),
+                  patch.object(VERIFY, "manifest", return_value=[{**item, "id": kind}]),
+                  patch.object(VERIFY, "append_evidence") as append,
+                  patch.object(sys, "argv", [str(CLI), "run", "--issue", "286", "--base", base]),
+                  contextlib.redirect_stdout(io.StringIO())):
+                self.assertEqual(VERIFY.main(), 1)
+                run = append.call_args.args[1]
+                self.assertEqual(run["cases"][0]["status"], status)
+                self.assertEqual(run["stale"], kind == "stale")
+                self.assertEqual(run["status"], "FAIL")
+
     def test_failure_index_falls_back_on_source_drift_and_cache_tampering(self):
         root, _ = self.fixture_root()
         ledger = root / "out/FailureLedger.md"

@@ -4,7 +4,7 @@
 
 ## #286 경로 판정과 검토 등급
 
-[선택기 보완안](Issue286.md)은 `workflow_route.risk_of`가 사용하는 #281 위험 추론을 공통 기준으로 유지한다. 일반 UI는 R1과 영향 시험, Scene을 직접 제어하는 두 화면과 payload는 R2, G7 배포 도구는 R3로 계획한다. 검증기 자체의 변경도 R3다. 검토자 부재·낮은 Task Context 등급·프로파일의 차단 조건은 유지한다. 자동 판정이 반영되기 전에는 [작업 가이드](CodexWorkflow.md)의 수동 등급 지정을 사용한다.
+[공통 선택기](Issue286.md)의 `infer_risks`를 라우터와 Task Context에서 함께 사용한다. 일반 UI는 R1, Viewer 본체·Scene 목록 상태·payload는 R2, G7 배포 도구와 검증기는 R3다. 수동 하향은 적용되지 않는다. R2/R3에서 검토자가 없거나 single이면 BLOCKED이며 낮은 등급 또는 프로파일의 Task Context를 거부한다. 추가 기술 위험은 [작업 가이드](CodexWorkflow.md)에 따라 라우터에도 신고한다.
 
 ## ADR-284 — 계측 후 승인형 전환
 

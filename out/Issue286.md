@@ -2,7 +2,7 @@
 
 [구현 이슈 #286](https://github.com/planner77/layoutManager/issues/286) · [상위 #285](https://github.com/planner77/layoutManager/issues/285) · [검토 기준 0.64.2 / 74ce4bc](https://github.com/planner77/layoutManager/commit/74ce4bc89083a342d18d8a00ebaccc73877d74a4) · 2026-12-20
 
-**현재 상태는 설계와 기준선 확인까지다.** 자동 분류 코드에는 아직 반영되지 않았다. 지금 변경을 검증할 때는 아래 수동 지정 절차를 사용한다. #286 구현 인수 후 [#287 배포 CLI](https://github.com/planner77/layoutManager/issues/287)와 [#289 Viewer](https://github.com/planner77/layoutManager/issues/289)는 서로 독립적으로 착수할 수 있다.
+**구현 기준은 0.64.2의 `fb24285`다.** 선택기는 아래 위험을 자동으로 합산한다. [실행 증거와 독립 검토](IssueEvidence/286.md)에서 최종 인수 여부를 확인한다. #286 인수 후 [#287 배포 CLI](https://github.com/planner77/layoutManager/issues/287)와 [#289 Viewer](https://github.com/planner77/layoutManager/issues/289)는 독립적으로 착수할 수 있다.
 
 ## 지금 사용할 절차
 
@@ -13,13 +13,30 @@
 base=$(git rev-parse HEAD)
 ```
 
-아래 두 예시 중 실제 변경에 맞는 **한 묶음**을 선택한다. `workflow_route.py --risk`는 검토 등급이며 `verify_local.py --risk`는 검사할 기술 영역이다. 자동 판정이 부족한 현재는 두 값을 모두 지정한다.
+아래에서 변경에 맞는 한 묶음을 고른다. 예시의 `--issue`는 실제 작업 번호로 바꾼다. 라우터의 `--risk`는 검토 등급 하한이고 검증기의 `--risk`는 기술 위험 추가다. 표의 경로는 R등급과 기술 위험을 자동 판정하므로 임시 중복 지정은 생략할 수 있다. 라우터는 신고 인자가 필수여서 예시에서는 알려진 하한을 준다. 파일명에 드러나지 않는 위험은 두 명령에 각각 추가한다.
+
+**일반 UI를 변경할 때** · 예를 들어 `src/features/master/master-manager.tsx`만 변경했다면 다음과 같이 계획한다.
+
+```bash
+python3 src/scripts/workflow_route.py --base "$base" --risk R1
+args=(--issue 286 --base "$base" --profile standard
+      --unit tests/unit/master-tree.test.ts --e2e tests/e2e/master.spec.ts)
+python3 src/scripts/verify_local.py plan "${args[@]}"
+```
+
+**Scene 데이터만 변경할 때** · `src/domain/scene-payload.ts`는 기본 Scene 시험을 자동으로 선택한다.
+
+```bash
+python3 src/scripts/workflow_route.py --base "$base" --risk R2
+args=(--issue 289 --base "$base" --profile high-risk)
+python3 src/scripts/verify_local.py plan "${args[@]}"
+```
 
 **#289에서 Viewer와 목록 상태를 함께 바꿀 때**
 
 ```bash
 python3 src/scripts/workflow_route.py --base "$base" --risk R2
-args=(--issue 289 --base "$base" --profile high-risk --risk scene
+args=(--issue 289 --base "$base" --profile high-risk
       --unit tests/unit/viewer-source.test.ts
       --unit tests/unit/scene-status-controller.test.ts
       --e2e tests/e2e/viewer.spec.ts
@@ -31,7 +48,7 @@ python3 src/scripts/verify_local.py plan "${args[@]}"
 
 ```bash
 python3 src/scripts/workflow_route.py --base "$base" --risk R3
-args=(--issue 287 --base "$base" --profile high-risk --risk deploy)
+args=(--issue 287 --base "$base" --profile high-risk)
 python3 src/scripts/verify_local.py plan "${args[@]}"
 ```
 
@@ -46,11 +63,11 @@ python3 src/scripts/verify_local.py run "${args[@]}" --failure-summary
 
 실행 결과의 `status=PASS`, `stale=false`, 필수 항목별 PASS, 검토된 SHA·환경·실행 범위 일치를 확인한다. 실패 시 [#281 증거 절차](Issue281.md)에 따라 원래 결과를 보존한다. 외부 반입·GHCR 게시·운영 데이터 접근은 이 명령의 범위 밖이다.
 
-## 현재 누락과 구현 후 판정표
+## 변경 경로별 자동 판정
 
-다음 표는 **각 파일 하나만 변경하고 기술 위험을 따로 주지 않은 경우**다. 현재 열은 격리 Git 저장소에서 실제 CLI의 plan을 실행한 결과다. 목표 열은 구현할 규칙이다. R 등급은 더 높은 사용자 선언이 없을 때의 최소값이다. 필수 검사 개수는 진단용이며 테스트에서는 ID와 인자를 비교한다.
+다음 표는 **각 파일 하나만 변경하고 기술 위험을 따로 주지 않은 경우**다. 변경 전 열은 격리 Git 저장소에서 CLI 계획으로 확인했다. 자동 판정은 현재 구현을 따른다. R 등급은 더 높은 사용자 선언이 없을 때의 최소값이다. 필수 검사 개수는 진단용이며 테스트에서는 ID와 인자를 비교한다.
 
-| 변경 경로 | 현재 standard 계획 | 목표 위험과 최소 프로파일 | 목표 필수 검사 묶음 |
+| 변경 경로 | 변경 전 standard 계획 | 자동 위험과 최소 프로파일 | 필수 검사 묶음 |
 |---|---|---|---|
 | `src/features/cad-viewer/viewer.tsx` | R1 · 기본 6개 | scene · R2 · high-risk | 기본 + 공통 고위험 + Scene + UI |
 | `src/features/cad-list/scene-build-status.tsx` | R1 · 기본 6개 | scene · R2 · high-risk | 기본 + 공통 고위험 + Scene + UI |
@@ -69,21 +86,27 @@ python3 src/scripts/verify_local.py run "${args[@]}" --failure-summary
 | UI | `affected-integration`에 명시한 단위·통합 시험 병합, `selected-browser`에 명시한 E2E 반영. 둘 중 하나라도 없으면 필수 `affected-review`에 빠진 옵션을 기록해 인수 차단 |
 | 배포 | `affected-browser` 및 공통 고위험의 두 G7 정책 시험을 확인 |
 
-각 ID는 한 번만 계획한다. UI와 Scene이 겹쳐도 일반 Scene 시험만으로 UI 선택을 충족하지 않는다. Viewer 본체는 Scene 복원·저장과 원본 전환을 직접 처리하므로 경로를 명시해 R2로 제안한다. 일반 표시 컴포넌트 전체를 Scene으로 올리지 않는다. DB·인증·Worker·복구 등 추가 위험의 필수 검사와 release 추가 조건은 그대로 합산한다.
+각 ID는 한 번만 계획한다. UI와 Scene이 겹쳐도 일반 Scene 시험만으로 UI 선택을 충족하지 않는다. Viewer 본체는 Scene 복원·저장과 원본 전환을 직접 처리하므로 정확한 경로로 R2를 판정한다. 일반 표시 컴포넌트 전체를 Scene으로 올리지 않는다. DB·인증·Worker·복구 등 추가 위험의 필수 검사와 release 추가 조건은 그대로 합산한다.
 
-## 구현 순서
+## 선택 오류와 결과 판독
 
-1. **먼저 실패를 재현한다.** [검증기 시험](../src/tests/test_verify_local.py)과 [라우터 시험](../src/tests/test_workflow_284.py)에 동일 경로 표를 넣는다. 변경 전 기대값과 실제 차이를 경로별로 기록한다. 현재 [위험 정규식](https://github.com/planner77/layoutManager/blob/74ce4bc89083a342d18d8a00ebaccc73877d74a4/src/scripts/verify_local.py#L30-L38)은 scene 뒤 하이픈과 g7- 접두사를 놓친다. [영향 선택](https://github.com/planner77/layoutManager/blob/74ce4bc89083a342d18d8a00ebaccc73877d74a4/src/scripts/verify_local.py#L199-L241)은 features를 생략하고 위험 정규식 일치를 UI 시험 선택 충족으로 오인할 수 있다.
-2. **경로 분류를 한 곳에서 계산한다.** [source_state](https://github.com/planner77/layoutManager/blob/74ce4bc89083a342d18d8a00ebaccc73877d74a4/src/scripts/verify_local.py#L78-L116)의 기준 커밋 차이, 작업 트리와 인덱스, 미추적 파일, 이름 변경 양 끝 및 제외 규칙을 유지한다. `verify_local.py`에 경로별 기술 위험 집합, 애플리케이션 여부, UI 시험 필요 여부와 근거를 반환하는 공통 함수를 둔다. 경로 세그먼트 경계로 `scene/`, `scene.`, `scene-*` 및 기존 viewers를 판정한다. 두 G7 스크립트와 Viewer 본체는 정확한 경로로 매핑한다. `scenery` 같은 부분 문자열은 제외한다. 일반 문서는 먼저 분리하고 AGENTS 지침의 예외는 보존한다.
-3. **기술 위험과 시험 선택을 독립적으로 합친다.** `infer_risks`는 모든 경로의 위험과 사용자가 추가한 위험을 합치고 기존 하향 금지를 적용한다. `manifest`는 같은 분류로 UI 여부를 판단한다. `src/features/**`의 실행 코드에는 영향 시험을 요구하고 UI 컴포넌트·화면·스타일 및 UI 여부가 불명확한 코드는 양쪽 시험을 요구한다. 확인된 순수 로직만 단위 시험으로 한정한다. 다른 파일의 위험·고정 시험이 누락된 UI 선택을 가리지 않게 한다. 기존 `validate_selected_tests`의 실재 경로·중복·심볼릭 링크 거부를 유지한다.
-4. **검토 등급과 증거를 맞춘다.** [workflow_route.risk_of](https://github.com/planner77/layoutManager/blob/74ce4bc89083a342d18d8a00ebaccc73877d74a4/src/scripts/workflow_route.py#L19-L28)는 이미 `infer_risks`를 호출한다. 별도 정규식 복제를 피하고 [workflow_context](https://github.com/planner77/layoutManager/blob/74ce4bc89083a342d18d8a00ebaccc73877d74a4/src/scripts/workflow_context.py#L81-L97)의 낮은 등급·프로파일 거부를 회귀로 고정한다. 호출자가 추가한 기술 위험은 검토 계획에도 해당 R등급으로 신고한다. `plan`과 `run`이 공유하는 manifest에서 각 검사에 결정적 `why`를 부여한다. 실행별 시간·상태는 비교에서 제외한다. [release_local.verify_run](https://github.com/planner77/layoutManager/blob/74ce4bc89083a342d18d8a00ebaccc73877d74a4/src/scripts/release_local.py#L309-L352)의 위험 재추론·선택 경로·필수 명령 재구성 호환성을 확인한다. 기존 증거를 수정하지 않는다.
-5. **최종 문서와 결과를 맞춘다.** [#281](Issue281.md), [#284](Issue284.md), [작업 가이드](CodexWorkflow.md), [운영 가이드](Operation.md)의 임시 안내를 실제 동작과 대조한다. 아래 시험을 통과한 뒤에만 이 문서의 상태를 바꾼다. [시험 계획](TestPlan.md), [시험 보고](TestReport.md), [실행 증거](IssueEvidence/286.md), [실패 원장](FailureLedger.md)에 결과를 연결한다. 앱 로직·버전·DB·배포 정책은 변경하지 않는다.
+- `classify_path`가 기술 위험, 앱 경로, UI 및 단위 시험 요구를 분리한다. `scene/`, `scene.`, `scene-`은 경로 세그먼트 시작에서만 인식한다. `scenery.ts`는 제외한다. 두 G7 파일은 정확한 경로만 추가 매핑한다. 일반 Markdown은 분리하고 `AGENTS.md`·`AGENTS.override.md`는 문서 검사 외에 R3 독립 검토와 `workflow-contract`를 유지한다.
+- `features` 아래 UI 여부가 불명확한 모듈도 두 옵션이 필요하다. 현재 단위만 허용한 예외는 트리 계산 모듈 `src/features/master/master-tree.ts`다. UI 효과가 생기면 예외에서 제거한다. `components`와 API 외 `app` 화면도 위험과 무관하게 두 옵션을 요구한다.
+- `affected-review`에 `missing="--unit, --e2e"`가 보이면 둘 다 추가한다. 하나만 표시되면 해당 옵션만 추가한다. `--unit`은 `tests/unit/` 또는 `tests/integration/`의 `.test.ts`, `--e2e`는 `tests/e2e/`의 `.spec.ts`를 사용한다. 존재하지 않는 경로, 중복, 링크는 거절한다. 기본 Playwright가 제외하는 `master-migration.spec.ts`는 `--risk db`의 전용 검사로 실행하고 UI용 파일은 따로 고른다. 실제 변경을 다루는지는 검토자가 확인한다.
+- `selection_reason`에서 경로와 추가 위험을 대조한다. plan과 run JSON의 `selected_tests`(run은 start/end)와 순서대로 나열한 `id`, `argv`, `cwd`, `required`, `why`가 같아야 한다. `docker-roles` 뒤에 의존 OCI 시험이 온다. 검증기 자체는 R3로 두 계약 검사를 실행한다. 출고 재검사는 위험·선택 경로·명령뿐 아니라 필수 순서와 선정 근거도 다시 대조한다.
+
+| 관찰 | 조치 |
+|---|---|
+| PASS | 필수 검사별 성공과 소스·환경 일치를 확인한다. R2/R3는 별도 독립 QA까지 확인한다. |
+| FAIL | 첫 실패의 로그를 확인하고 원인과 수정을 원장에 연결한 후 새 계획으로 재실행한다. |
+| NOT RUN 또는 필수 SKIP | missing, 선행 실패, 도구 설치와 시간 제한을 확인한다. 누락을 해소하고 전체 필수 검사를 다시 실행한다. |
+| stale=true 또는 환경 불일치 | 시작과 종료의 SHA·fingerprint·환경을 비교한다. 변경을 동결하고 최초 base로 다시 계획·실행한다. 기존 증거는 보존한다. |
 
 ## 로컬 검증 계획
 
 | ID | 검증 방법 | 통과 기준 |
 |---|---|---|
-| TC-286-01 · AC1 | 위 다섯 경로와 기존 Scene 두 경로를 각각 단독 입력한다. | 목표 R등급과 위험 일치. docs·standard 거부, high-risk에서 필요한 ID·argv 포함. UI는 시험 선택 후 확인 |
+| TC-286-01 · AC1 | 위 다섯 경로와 기존 Scene 두 경로를 각각 단독 입력한다. | 자동 R등급과 위험 일치. docs·standard 거부, high-risk에서 필요한 ID·argv 포함. UI는 시험 선택 후 확인 |
 | TC-286-02 · AC1 | 일반 UI와 Scene UI 각각 무선택, unit만, e2e만, 양쪽 선택을 시험한다. | 누락 옵션만 affected-review에 기재. 양쪽 선택 시에만 해제. UI와 auth·deploy 혼합도 동일 |
 | TC-286-03 · AC2 | 임시 Git에서 커밋 차이·staged·unstaged·미추적·삭제·위험 경로 진입 및 이탈 rename을 만든다. | 실제 source.paths와 기대 집합 일치. 이전 경로 위험 유지. 잘못된 base 거부. 로그·생성물 제외, AGENTS 예외 유지 |
 | TC-286-04 · AC2 | UI+Scene+배포에 worker·auth를 추가하고 중복도 입력한다. 순수 문서와 AGENTS 변경은 따로 확인한다. | 위험 합집합·최고 등급 유지, ID 중복 0, docker-roles가 의존 시험보다 먼저 실행. 일반 문서는 앱 시험 0, AGENTS는 workflow-contract 유지 |
@@ -93,7 +116,7 @@ python3 src/scripts/verify_local.py run "${args[@]}" --failure-summary
 
 ### 구현 담당자의 실행 순서
 
-검증기 자체는 R3다. 일반 문서만 바뀐 이번 준비 작업과 분리한다. 완전한 개발용 체크아웃에서 Python 3.12, Node 22.14 이상 23 미만, 잠금 파일의 의존성, Playwright Chromium, Docker Engine·Compose와 독립 검토자를 준비한다. 개발용 DB·CAD·컨테이너와 실행별 출력 경로를 격리한다. PR·GitHub Actions는 사용하지 않는다.
+검증기 자체는 R3다. 문서만 변경한 준비 단계의 결과는 구현 인수에 재사용하지 않는다. 완전한 개발용 체크아웃에서 Python 3.12, Node 22.14 이상 23 미만, 잠금 파일의 의존성, Playwright Chromium, Docker Engine·Compose와 독립 검토자를 준비한다. 개발용 DB·CAD·컨테이너와 실행별 출력 경로를 격리한다. PR·GitHub Actions는 사용하지 않는다.
 
 ```bash
 # 구현 전 기록해 둔 base를 사용한다.
@@ -112,7 +135,7 @@ args=(--issue 286 --base "$base" --profile high-risk --risk deploy)
 python3 src/scripts/verify_local.py plan "${args[@]}"
 ```
 
-`cli-contract`와 `workflow-contract`를 모두 확인한다. 현재는 검증기만 변경하면 전자만 자동 선택될 수 있으므로 두 시험 파일에 실제 회귀를 추가하고, 단독 검증기 변경도 두 계약을 검사하도록 보완한다. `dev-check`는 진단 전용이다. 전체 manifest가 확정된 뒤 `python3 src/scripts/verify_local.py run "${args[@]}" --failure-summary`를 실행한다. 실제 누락·실패를 해결하지 못하면 #286을 열어 둔다.
+`cli-contract`와 `workflow-contract`를 모두 확인한다. 검증기 단독 변경에서도 두 계약이 필요하다. 출고 검증기를 변경하면 `release-local-contract`도 확인한다. `dev-check`는 진단 전용이다. 전체 manifest가 확정된 뒤 `python3 src/scripts/verify_local.py run "${args[@]}" --failure-summary`를 실행한다. 실제 누락·실패를 해결하지 못하면 #286을 열어 둔다.
 
 ### 실패 이력과 적용 범위
 

@@ -36,6 +36,7 @@
 | [Issue40](Issue40.md) | U3 외곽선 ON/OFF·Worker 취소·임시 확정/JSON 보존 정책 및 AC 추적 | 외곽선 메뉴·객체 선택·취소·임시 Overlay/Renderer·ESC 변경 시 |
 | [FailureLedger](FailureLedger.md) | Issue별 실패 정본의 공통 검색 인덱스와 역사적 실패 기록 | Issue 착수·실패·재시험·회귀 선택 시 |
 | [Issues215-206](Issues215-206.md) | 로그인 상태 표시·Three DXF Canvas 배경색 요구/설계/AC | 공통 Header/세션 표시·Viewer 배경/Material/export 변경·인수 전 |
+| [Issue286](Issue286.md) | 경로별 자동 위험과 영향 시험 선택 | 검증기 변경 및 UI·Scene·G7 검증 전 |
 | [Issue281](Issue281.md) | 로컬 검증 CLI·프로파일·위험별 중단·증거 계약 | 신규 Issue 구현·로컬 검증·출고 판정 전 |
 | [Issue283](Issue283.md) | 로컬 복구점·암호화·격리 복원·호환성·실제 운영 증거 경계 | 백업/복원 CLI·volume snapshot·복구 인수 전 |
 | [Issue282](Issue282.md) | 로컬 3-role 출고·증거·정확 digest 승인·부분 게시 중단 | 수동 릴리스 CLI·GHCR 준비·게시 판정 전 |

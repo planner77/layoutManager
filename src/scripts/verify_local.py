@@ -22,6 +22,7 @@ import sys
 import tempfile
 import time
 import uuid
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
@@ -30,7 +31,7 @@ LOGS = ROOT / "data" / "verify-local"
 RISK_PATHS = {
     "db": re.compile(r"(^|/)(prisma|migrations|db|database)(/|\.|-|$)", re.I),
     "auth": re.compile(r"auth|csrf|rbac|permission|g7-operational|g7-runtime", re.I),
-    "scene": re.compile(r"(^|/)(scene|viewers)(/|\.|$)", re.I),
+    "scene": re.compile(r"(^|/)(?:scene(?:/|\.|-|$)|viewers(?:/|\.|$))", re.I),
     "worker": re.compile(r"worker", re.I),
     "storage": re.compile(r"storage|s3|upload", re.I),
     "deploy": re.compile(r"(^|/)(deploy|docker|compose|oci|workflows)(/|\.|-)|Dockerfile", re.I),
@@ -116,39 +117,61 @@ def source_state(base: str) -> dict:
             "paths": paths, "fingerprint": digest.hexdigest()}
 
 
+HIGH_RISKS = set(RISK_PATHS) | {"oci"}
+EXACT_RISKS = {
+    "src/features/cad-viewer/viewer.tsx": "scene",
+    "src/scripts/g7-deploy.py": "deploy",
+    "src/scripts/g7-upgrade.py": "deploy",
+}
+# Reviewed data transformation only. Unknown feature modules can contain hooks or UI effects.
+PURE_FEATURES = {"src/features/master/master-tree.ts"}
+
+
+class Impact(NamedTuple):
+    risks: frozenset[str]
+    application: bool
+    ui: bool
+    unit: bool
+
+
+def classify_path(path: str) -> Impact:
+    if path.endswith(".md"):
+        return Impact(frozenset(), False, False, False)
+    risks = set()
+    if WORKFLOW_CONFIG.fullmatch(path) or WORKFLOW_CODE.fullmatch(path):
+        risks.add("deploy")
+    if path in EXACT_RISKS:
+        risks.add(EXACT_RISKS[path])
+    if path.startswith(("src/", ".github/")) or path in (".dockerignore", ".gitignore"):
+        risks.update(name for name, pattern in RISK_PATHS.items() if pattern.search(path))
+        if not risks and not path.endswith((".ts", ".tsx", ".js", ".mjs", ".py", ".json", ".sh", ".css", ".prisma", ".dockerignore")):
+            risks.add("unknown")
+    elif not risks:
+        risks.add("unknown")
+
+    feature = path.startswith("src/features/")
+    ui = (feature and path not in PURE_FEATURES or path.startswith("src/components/")
+          or path.startswith("src/app/") and not path.startswith("src/app/api/"))
+    application = feature or path.startswith(("src/app/", "src/components/", "src/server/", "src/domain/", "src/viewers/"))
+    unit = feature or ui or (application and not risks.intersection(HIGH_RISKS))
+    return Impact(frozenset(risks), application, ui, unit)
+
+
 def infer_risks(paths: list[str], user_risk: list[str], profile: str) -> tuple[list[str], str]:
     risks = set(user_risk)
-    code = False
-    unknown = False
+    reasons = []
     for path in paths:
-        if path.endswith(".md"):
-            continue
-        if WORKFLOW_CONFIG.fullmatch(path):
-            code = True
-            risks.add("deploy")
-            continue
-        if WORKFLOW_CODE.fullmatch(path):
-            risks.add("deploy")
-        if path.startswith("src/") or path.startswith(".github/") or path in (".dockerignore", ".gitignore"):
-            code = True
-            matched = False
-            for name, pattern in RISK_PATHS.items():
-                if pattern.search(path):
-                    risks.add(name)
-                    matched = True
-            if not matched and not (path.endswith((".ts", ".tsx", ".js", ".mjs", ".py", ".json", ".sh", ".css", ".prisma")) or path == ".dockerignore"):
-                unknown = True
-        else:
-            unknown = True
-    if unknown:
-        risks.add("unknown")
-    if profile == "docs" and (code or unknown):
+        impact = classify_path(path)
+        risks.update(impact.risks)
+        if impact.risks:
+            reasons.append(f"{path} -> {', '.join(sorted(impact.risks))}")
+    if user_risk:
+        reasons.append("explicit --risk: " + ", ".join(sorted(set(user_risk))))
+    if profile == "docs" and any(not path.endswith(".md") for path in paths):
         raise ValueError("docs profile cannot cover source/config changes")
-    if risks & {"db", "auth", "scene", "worker", "storage", "deploy", "oci", "recovery"} and profile in ("docs", "standard"):
+    if risks & HIGH_RISKS and profile in ("docs", "standard"):
         raise ValueError("high-risk changes require high-risk or release profile")
-    if unknown and profile == "docs":
-        raise ValueError("unknown path requires standard profile and explicit review")
-    return sorted(risks), "source path inference + user risk union; unknown paths require review"
+    return sorted(risks), "; ".join(reasons) or "no technical risk inferred or declared"
 
 
 def command(argv: list[str], cwd: str = "src", required: bool = True, why: str = "", timeout: int = 900) -> dict:
@@ -166,9 +189,11 @@ def manifest(profile: str, risks: list[str], paths: list[str], fixture: str | No
         item = command(argv, cwd, True, why, timeout)
         item["id"] = id
         items.append(item)
-    workflow_changed = any(is_agent_instruction(path) or path.startswith(".codex/")
-                           or path.startswith("src/scripts/workflow_")
-                           or path == "src/tests/test_workflow_284.py" for path in paths)
+    cli_changed = any(p.startswith("src/scripts/verify_local") or p == "src/tests/test_verify_local.py"
+                      for p in paths if not p.endswith(".md"))
+    workflow_changed = cli_changed or any(
+        is_agent_instruction(path) or path.startswith((".codex/", "src/scripts/workflow_"))
+        or path == "src/tests/test_workflow_284.py" for path in paths)
     if profile == "docs":
         add("docs-links", ["python3", "scripts/verify_local_docs.py", *["../" + p for p in paths if p.endswith(".md")]], "changed Markdown local links", timeout=60)
         if docs_review:
@@ -196,18 +221,15 @@ def manifest(profile: str, risks: list[str], paths: list[str], fixture: str | No
         if "storage" in risks:
             tests = [p for p in tests if not p.endswith("storage.s3.ts")]
             tests.extend(["tests/integration/scene-storage-s3.test.ts", "tests/integration/storage-cleanup.test.ts"])
-        application_paths = [p for p in paths if p.startswith(("src/app/", "src/components/", "src/server/", "src/domain/", "src/viewers/"))]
-        application = bool(application_paths)
-        unmapped_application = [p for p in application_paths if not any(pattern.search(p) for pattern in RISK_PATHS.values())]
-        unmapped_ui = [p for p in unmapped_application if p.startswith("src/components/") or
-                       p.startswith("src/app/") and not p.startswith("src/app/api/")]
+        impacts = [classify_path(path) for path in paths]
+        sources = (["risk-mapped integration"] if tests else []) + (["explicit --unit"] if selected_unit else [])
         tests.extend(selected_unit or [])
         tests = sorted(set(tests))
         if tests:
-            add("affected-integration", ["npx", "vitest", "run", *tests], "risk/path mapped existing integration", timeout=1200)
+            add("affected-integration", ["npx", "vitest", "run", *tests], " + ".join(sources), timeout=1200)
         if "worker" in risks:
             add("worker-release-contract", ["npx", "vitest", "run", "tests/unit/scene-cpu-release-contract.test.ts"], "existing worker packaging and security contract", timeout=300)
-        if any("verify_local" in p for p in paths):
+        if cli_changed:
             add("cli-contract", ["python3", "-m", "unittest", "tests/test_verify_local.py"], "CLI risk, evidence and failure contract", timeout=300)
         if workflow_changed:
             add("workflow-contract", ["python3", "-m", "unittest", "tests/test_workflow_284.py"],
@@ -231,16 +253,19 @@ def manifest(profile: str, risks: list[str], paths: list[str], fixture: str | No
             add("affected-browser", ["npx", "playwright", "test", "tests/e2e/upload.spec.ts", "--reporter=line"], "bounded upload/browser smoke", timeout=900)
         if selected_e2e:
             add("selected-browser", ["npx", "playwright", "test", *selected_e2e, "--reporter=line"], "explicit affected browser selection", timeout=900)
-        mapped = bool(tests or selected_e2e or set(risks) & {"auth", "db", "scene", "worker", "storage", "deploy", "oci", "recovery"})
-        needs_unit = bool(unmapped_application) and not selected_unit
-        needs_e2e = bool(unmapped_ui) and not selected_e2e
-        if needs_unit or needs_e2e or ((application or "unknown" in risks) and not mapped):
-            item = command([], required=True, why="unmapped application requires affected unit; unmapped UI also requires browser selection")
+        needs_unit = any(impact.unit for impact in impacts) and not selected_unit
+        needs_e2e = any(impact.ui for impact in impacts) and not selected_e2e
+        unmapped = ("unknown" in risks or any(i.application for i in impacts)) and not (
+            tests or selected_e2e or set(risks) & HIGH_RISKS)
+        if needs_unit or needs_e2e or unmapped:
+            why = ("UI changes require explicit affected unit and browser tests even with mapped risks"
+                   if any(i.ui for i in impacts) else "unmapped logic requires explicit affected tests")
+            item = command([], required=True, why=why)
             missing = ", ".join(flag for needed, flag in ((needs_unit, "--unit"), (needs_e2e, "--e2e")) if needed)
             item.update(id="affected-review", missing=missing or "affected test selection")
             items.append(item)
         add("app-smoke", ["python3", "scripts/verify_local_smoke.py"], "local built app health", timeout=120)
-        if set(risks) & {"db", "auth", "scene", "worker", "storage", "deploy", "oci", "recovery"} or profile == "release":
+        if set(risks) & HIGH_RISKS or profile == "release":
             add("g7-policy", ["python3", "scripts/test_g7_deploy.py"], "existing G7 deployment negative regression", cwd="src", timeout=300)
             add("g7-upgrade-policy", ["python3", "scripts/test_g7_upgrade.py"], "existing G7 upgrade regression", timeout=300)
             add("oci-negative", ["python3", "tests/oci/test_verified_negative.py"], "existing OCI negative regression", timeout=300)
@@ -269,9 +294,14 @@ def manifest(profile: str, risks: list[str], paths: list[str], fixture: str | No
     for item in items:
         if item.get("missing") or item.get("skip"):
             continue
-        executable = item["argv"][0]
+        argv = item["argv"]
+        executable = argv[0]
+        if executable == "env" and argv[2:3] == ["npx"]:
+            argv = argv[2:]
         if not shutil.which(executable):
             item["missing"] = executable
+        elif argv[0] == "npx" and (not shutil.which("npx") or not shutil.which(argv[1], path=str(SRC / "node_modules/.bin"))):
+            item["missing"] = "npx and installed local " + argv[1]
         elif (item["argv"][1:2] == ["scripts/verify_local_docker.py"] or
               item["id"] in ("scene-worker-oci", "scene-http-oci-viewer")) and not shutil.which("docker"):
             item["missing"] = "docker"
@@ -338,6 +368,8 @@ def validate_selected_tests(value: dict) -> dict:
                     or not rel.endswith(suffix) or not re.fullmatch(r"[A-Za-z0-9_./-]+", rel)
                     or ".." in Path(rel).parts or Path(rel).as_posix() != rel or rel in seen):
                 raise ValueError("selected test must be a unique bounded in-repo test")
+            if kind == "e2e" and Path(rel).name == "master-migration.spec.ts":
+                raise ValueError("default Playwright ignores master migration; use --risk db and select an affected UI spec")
             target = SRC
             for part in Path(rel).parts:
                 target /= part
@@ -602,9 +634,6 @@ def dev_check(args, run_id: str, secrets: list[str]) -> int:
         if not docs:
             raise ValueError("docs-links requires changed Markdown")
         items.update({item["id"]: item for item in manifest("docs", [], docs)})
-    for check_id, binary in (("affected-integration", "vitest"), ("selected-browser", "playwright")):
-        if check_id in checks and not (SRC / "node_modules" / ".bin" / binary).is_file():
-            items[check_id]["missing"] = "installed local " + binary
     log_id = "dev-check/" + run_id
     target = LOGS / log_id
     safe_target(target)
