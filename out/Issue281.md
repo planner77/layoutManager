@@ -8,6 +8,10 @@
 
 ## 실행 계약
 
+### #286 적용 전의 수동 보완
+
+[경로별 판정표와 사용 예시](Issue286.md)를 먼저 확인한다. 0.64.2에서 Viewer 본체·Scene 목록·두 G7 스크립트를 단독 변경하면 기본 6개만 계획될 수 있다. `scene-payload.ts`의 추가 시험 요구만으로 Scene 위험까지 판정되지는 않는다. 해당 경로의 기술 위험과 UI 시험을 명시하고 `plan`의 필수 ID·인자·누락 사유를 검토한다. 자동 매핑 확대는 구현 예정이며 [기준선 결과](IssueEvidence/286.md)와 구분한다.
+
 `src/scripts/` 아래 단일 CLI와 package script를 둔다. 예시 계약은 `npm run verify:local -- --issue 281 --profile standard --base <sha>`이며 구현의 최종 help와 Operation에 정확한 옵션을 기록한다. 프로파일은 docs/standard/high-risk/release, plan 모드는 실행할 ID/명령/선정 사유/필수 여부를 표시한다. 회귀 조회는 Issue 번호/모듈/오류 코드로 IssueEvidence와 FailureLedger를 검색하며 shell 문자열 실행을 사용하지 않는다.
 
 변경 집합은 base→HEAD 커밋 차이, staged/unstaged 및 untracked 소스를 합친다. 삭제·rename도 포함한다. 누락/잘못된 base와 읽기 오류는 fail closed. 사용자가 추가한 risk는 합집합이며 자동 감지 위험을 제거할 수 없다. 코드 변경에 docs를 지정하면 거부한다. DB/auth/Scene/Worker/storage/deploy/OCI 경로는 고위험을 강제한다. unknown source는 standard 이상 및 명시적 검토 대상으로 남긴다. `--skip`으로 필수 게이트를 우회하지 않는다. 관련 없는 시나리오만 선정 근거를 가진 SKIP이다.

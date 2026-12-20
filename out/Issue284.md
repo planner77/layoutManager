@@ -2,6 +2,10 @@
 
 원문은 [GitHub #284](https://github.com/planner77/layoutManager/issues/284), 실제 실행과 미실행은 [IssueEvidence/284](IssueEvidence/284.md)를 따른다. 기준 소스는 `2aed971b696be4cb1aafa00b623399b7bd8817ec`이다. 초기 checkout에는 다른 버전과 사용자 수정 두 건이 있어 별도 worktree를 사용한다.
 
+## #286 경로 판정과 검토 등급
+
+[선택기 보완안](Issue286.md)은 `workflow_route.risk_of`가 사용하는 #281 위험 추론을 공통 기준으로 유지한다. 일반 UI는 R1과 영향 시험, Scene을 직접 제어하는 두 화면과 payload는 R2, G7 배포 도구는 R3로 계획한다. 검증기 자체의 변경도 R3다. 검토자 부재·낮은 Task Context 등급·프로파일의 차단 조건은 유지한다. 자동 판정이 반영되기 전에는 [작업 가이드](CodexWorkflow.md)의 수동 등급 지정을 사용한다.
+
 ## ADR-284 — 계측 후 승인형 전환
 
 검증 CLI와 그 증거에 영향을 주는 이 활성화 작업은 R3로 분류하고 기존 설계·구현·독립 QA·인수 순서를 적용한다. Owner가 비교 판정 후 승인한 기본 라우팅은 R0/R1의 root 통합과 R2/R3의 필수 독립 QA를 적용한다. 작업별 되돌리기는 `--legacy-sequence`, 저장소 전체 되돌리기는 활성화 변경에 대한 별도 검증과 revert를 사용한다. [워크플로 가이드](CodexWorkflow.md), [승인과 실행 증거](IssueEvidence/284.md), [#281 검증](Issue281.md), [#282 출고](Issue282.md), [#283 복구](Issue283.md).

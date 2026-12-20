@@ -4184,3 +4184,11 @@ Root의39f8c39 archive build는 보안 finding 후13:18:54UTC 의도적으로 �
 - Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T071606-1fef69609d7c` · `scene-worker-integration` · `NOT RUN` · code `None` · module `scene-worker-integration` · cause UNKNOWN · fix pending fingerprint `bab8ea62ce7e7deeb05e65af9a67ce361d34fa97ad1ba12faa168c3d1ab6c5f5` · retest pending.
 
 - Issue #206 · [evidence](IssueEvidence/206.md) · run `issue-206-20261128T071606-1fef69609d7c` · `scene-worker-oci` · `NOT RUN` · code `None` · module `scene-worker-oci` · cause UNKNOWN · fix pending fingerprint `bab8ea62ce7e7deeb05e65af9a67ce361d34fa97ad1ba12faa168c3d1ab6c5f5` · retest pending.
+
+## #286 / LM286-SELECT-01 — 변경 경로 위험과 영향 시험 누락 (2026-12-20)
+
+- 기준 `74ce4bc` · 모듈 `verify_local`, `workflow_route` · [재현 결과](IssueEvidence/286.md) · [검증 계획](Issue286.md). 단독 경로 계획에서 Viewer·목록 화면·두 G7 도구는 기본 필수 6개만 선택했다. scene-payload는 단위 시험을 요구했지만 scene 위험은 누락됐다.
+- 원인으로 확인한 항목은 features 분류 누락, scene 뒤 하이픈과 g7- 접두사 미인식이다. 라우터가 같은 분류를 사용해 R1로 판단했다. 이전 릴리스의 실제 시험 누락이나 운영 장애로 단정하지 않는다.
+- 임시 조치로 기술 위험·검토 등급·UI 시험을 명시한다. 코드 수정과 TC-286-01~07 재시험은 pending이다. Docker 데몬 부재로 기존 볼륨 정리 시험 1건은 SKIP했다. 문서 검증 결과로 이 항목을 종료하지 않는다.
+
+- 문서 사전 검사에서 선택적 작업 공간에 기존 링크 대상 11개가 없어 실패했다. 같은 기준 Git 트리의 파일을 추가로 준비하고 blob ID를 대조한 뒤 변경 문서 9개 링크를 재검사해 통과했다. 원격 문서 자체의 링크 결함과 구분한다.
