@@ -57,7 +57,7 @@ class WorkflowDocs(unittest.TestCase):
     def test_project_config_and_custom_roles(self):
         config = tomllib.loads((ROOT / ".codex/config.toml").read_text())
         self.assertEqual(config, {"model": "gpt-6.3-astra", "model_reasoning_effort": "medium",
-                                  "agents": {"enabled": False, "max_concurrent_threads_per_session": 2}})
+                                  "agents": {"enabled": True, "max_depth": 1, "max_concurrent_threads_per_session": 2}})
         expected = {"reviewer": ("gpt-6.2-sol", "high"), "architect": ("gpt-6.3-astra", "high"),
                     "explorer": ("gpt-6-luna", "medium"), "developer": ("gpt-6.2-sol", "medium"),
                     "visual-qa": ("gpt-6.1-terra", "medium")}
@@ -66,6 +66,7 @@ class WorkflowDocs(unittest.TestCase):
             self.assertEqual(config["name"], name)
             self.assertEqual((config["model"], config["model_reasoning_effort"]), model)
             self.assertEqual(config["features"], {"apps": False, "plugins": False})
+            self.assertIn("Leave spawning", config["developer_instructions"])
             self.assertIn("remote writes", config["developer_instructions"])
 
 
@@ -108,6 +109,7 @@ class ContextAndRouting(unittest.TestCase):
                 status, legacy = invoke([path], "--legacy-sequence")
                 self.assertEqual(status, 0)
                 self.assertTrue(legacy["useLegacySequence"])
+                self.assertEqual(legacy["executionBoundary"], "separate-hard-off-cli")
                 self.assertEqual(legacy["rolePlan"], ["reviewer"])
 
         for path, risk in (("src/server/auth.ts", "R2"), ("src/AGENTS.override.md", "R3")):
@@ -117,7 +119,7 @@ class ContextAndRouting(unittest.TestCase):
                 self.assertFalse(automatic["useLegacySequence"])
                 self.assertTrue(automatic["reviewRequired"])
                 self.assertEqual(automatic["rolePlan"], ["reviewer"])
-                self.assertEqual(automatic["executionBoundary"], "separate-hard-off-cli")
+                self.assertEqual(automatic["executionBoundary"], "builtin")
                 status, blocked = invoke([path], "--review-unavailable")
                 self.assertEqual((status, blocked["status"]), (1, "BLOCKED"))
 
@@ -190,8 +192,11 @@ class ContextAndRouting(unittest.TestCase):
         self.assertEqual(decide(declared="R3", mode="single")["status"], "BLOCKED")
         self.assertEqual(decide(declared="R2", independent_available=False)["status"], "BLOCKED")
         worker = dict(declared="R1", role="developer", reason="independent", distinct_work=True)
+        blocked = decide(**(worker | {"declared": "R3"}), independent_available=False)
+        self.assertEqual((blocked["status"], blocked["rolePlan"], blocked["executionBoundary"]),
+                         ("BLOCKED", [], "no-spawn"))
         self.assertEqual(decide(**worker)["rolePlan"], ["developer"])
-        self.assertEqual(decide(**worker)["executionBoundary"], "separate-hard-off-cli")
+        self.assertEqual(decide(**worker)["executionBoundary"], "builtin")
         self.assertEqual(decide()["executionBoundary"], "no-spawn")
         self.assertEqual(decide(**worker, shared_state=True)["rolePlan"], [])
         self.assertEqual(decide(**worker, mode="single")["rolePlan"], [])
