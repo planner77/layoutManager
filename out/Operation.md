@@ -1,3 +1,9 @@
+## 로컬 운영 확인 · 2026-12-20 · 0.64.2
+
+8300에서 실행 중인 App과 CPU Worker의 이미지 digest는 [0.64.2 정식 출고 기록](IssueEvidence/218.md#2026-11-29--ghcr-정식-게시와-8300-운영-전환)과 일치한다. 버전별 표에 있는 세 digest를 사용한다. 앱의 상태 확인 주소는 [localhost:8300/api/health](http://localhost:8300/api/health)다. 이 확인 시점의 GHCR `latest`는 0.60.0을 가리킨다. 운영 버전을 확인할 때는 실제 컨테이너의 이미지 digest와 버전 라벨을 대조한다.
+
+[#286 검증기](Issue286.md)는 개발 작업 트리에서 사용한다. 검증기를 적용하려면 해당 변경이 포함된 Main에서 실행한다. [원격 반영 및 운영 상태 대조](IssueEvidence/286.md)를 참조한다.
+
 ## 자동 Scene 목록과 지원 범위
 
 목록에서 자동 Scene 상태를 확인한다. 원본 등록 후 자동 생성이 지원되지 않는 DXF는 원본 Viewer에서 계속 열 수 있다. 단일 Worker의 입출력 제한과 배포 전 검증은 [#218 수용 기준](Issue218.md#issue-218-종료-준비--2026-11-29)을 따른다.
@@ -10,7 +16,7 @@
 
 정식 App, Migrator, CPU Worker 태그는 각각 `0.63.0`, `0.63.0-migrate`, `0.63.0-cpu-worker`다. 이미지 source는 `652db4eaf849c48017c9d3fe317c8aa0a28e1461`이다. 0.62.0 격리 복구점과 전방 migration 시험, 정확 digest 및 실제 게시 영수증은 [#201 증거](IssueEvidence/201.md#2026-11-28--실제-owner-승인과-0630-게시)를 참조한다. 운영 전환에는 실제 운영 볼륨의 새로운 복구점과 별도 배포 승인이 필요하다.
 
-## 현재 로컬 운영 — 0.64.1, Windows localhost:8300 (2026-11-28)
+## 이전 로컬 운영 — 0.64.1, Windows localhost:8300 (2026-11-28)
 
 Windows의 [운영 앱](http://localhost:8300/g7-runtime)에서 App/Worker가 각각 1개 실행된다. 이미지 소스는 `02bf5bd4f9f7bcefdd365106cbb47a799c7ab6dc`이고 설정은 private `data/issue206/operation0641/production-0641.env`를 사용한다. 운영 볼륨의 두 CAD 원본과 기존 DB 행을 대조했고 Windows HTTP 200, G7 ACTIVE, Worker IDLE을 확인했다.
 

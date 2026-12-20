@@ -2,7 +2,7 @@
 
 [구현 이슈 #286](https://github.com/planner77/layoutManager/issues/286) · [상위 #285](https://github.com/planner77/layoutManager/issues/285) · [검토 기준 0.64.2 / 74ce4bc](https://github.com/planner77/layoutManager/commit/74ce4bc89083a342d18d8a00ebaccc73877d74a4) · 2026-12-20
 
-**구현 기준은 0.64.2의 `fb24285`다.** 선택기는 아래 위험을 자동으로 합산한다. [실행 증거와 독립 검토](IssueEvidence/286.md)에서 최종 인수 여부를 확인한다. #286 인수 후 [#287 배포 CLI](https://github.com/planner77/layoutManager/issues/287)와 [#289 Viewer](https://github.com/planner77/layoutManager/issues/289)는 독립적으로 착수할 수 있다.
+**2026-12-20 인수·Main 반영·이슈 종료 완료** · 구현 기준은 0.64.2의 `fb24285`, 반영 커밋은 [1f6ac18](https://github.com/planner77/layoutManager/commit/1f6ac186836a764cb03540dceec45162620b248c)이다. 선택기는 아래 위험을 자동으로 합산한다. [실행 증거와 독립 검토](IssueEvidence/286.md)에서 AC1~3과 TC-286-01~07의 통과 근거를 확인한다. [#287 배포 CLI](https://github.com/planner77/layoutManager/issues/287)와 [#289 Viewer](https://github.com/planner77/layoutManager/issues/289)는 독립적으로 착수할 수 있다.
 
 ## 지금 사용할 절차
 

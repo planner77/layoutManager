@@ -4,6 +4,8 @@
 
 현재 클라이언트가 구현과 통합을 담당했다. 별도 CLI의 GPT-6.2 Sol medium이 root 범위를 확인했다. [실행별 증거와 독립 QA 판정](IssueEvidence/286.md)에서 최종 소스, 검사별 결과와 인수 가능 여부를 확인한다. [실패 원장](FailureLedger.md)의 LM286-SELECT-01과 연결한다.
 
+**최종 PASS** · `issue-286-20261220T051945-683aaf9e17be` 필수 14/14, stale=false. 별도 읽기 전용 GPT-6.2 Sol medium이 AC1~3과 TC-286-01~07을 수용했다. 원격 Main에 [1f6ac18](https://github.com/planner77/layoutManager/commit/1f6ac186836a764cb03540dceec45162620b248c)을 비강제 반영했고 2026-12-20에 [#286](https://github.com/planner77/layoutManager/issues/286)을 완료로 종료했다. 검증기 인수와 별도 이미지 출고는 구분한다.
+
 ## #286 구현 전 로컬 검증 기준선
 
 [0.64.2 기준 관찰](IssueEvidence/286.md)에서 대상 다섯 경로의 자동 등급은 모두 R1이었다. 네 경로는 기본 검사만, payload는 영향 시험 선택 요구까지 계획됐다. 기존 검증기·라우터 시험은 29건 통과, Docker 의존 1건 건너뜀, 출고 선택 시험 2건 통과다. 이 기록은 [자동 판정표](Issue286.md) 구현 전 관찰이다.
