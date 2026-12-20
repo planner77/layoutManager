@@ -4393,3 +4393,10 @@ WSL2 내부의 8300 상태 응답을 Windows 접근 가능 근거로 사용했�
 ### LM287-WORKER-01 · 사후 관측 오류
 
 93201bd의 2차 검토에서 helper 이관 완료 후 상위 postcheck 오류가 retryable=true로 반환되는 것을 합성 시험으로 재현했다. issue-287-20261220T135218-c5042b3d04ce는 root가 보완을 위해 중단했다. 자동 stale은 종료 source 미확인이다. HELPER_COMPLETE와 마지막 정지 관측을 보존하고 요청 후 재시도를 금지한다. 일반 예외와 Blocked 양쪽을 회귀 검사한다.
+
+### LM287-WORKER-01 · 재시험 및 중단 이력 · 2026-12-21 KST
+
+- 세션이 중단된 `issue-287-20261220T135453-3118a610ee8a`는 INCOMPLETE다. data/verify-local/ 아래 해당 실행 폴더에 preflight, prisma-generate, typecheck, lint 로그만 남았고 최종 JSON이 없어 인수에서 제외했다. 나머지 검사는 NOT RUN으로 처리한다.
+- [최종 실행과 AC 판정](IssueEvidence/287.md) `issue-287-20261220T141651-a026ba2ca50c`는 8b821f8에서 처음부터 다시 실행해 필수 24/24 PASS, stale=false를 확인했다. 앞선 두 FAIL과 중단 기록은 보존한다. 두 차례 검토의 지적은 93201bd와 8b821f8에서 보완했다. g7-policy 14건, g7-upgrade-policy 19건과 g7-compose에서 정지 Worker, 계획 변경, 연속 이관 차단, 직접 실행과 사후 관측 실패 회귀를 확인했다.
+- LM287-PREP-01은 전체 checkout 및 lock 설치와 15개 Markdown 검사로 재검증했다. LM286-SELECT-01은 cli-contract 31건, workflow-contract 10건, manifest와 실제 24개 명령·로그 해시 대조로 확인했다. LM286-WIN-01은 호스트별 포트 정책을 유지하고 격리 시험에 임시 loopback 포트를 사용했다. Windows 현장 재시험은 미실행이다.
+- TC-211-P2는 실제 helper 필터와 두 등록 경로, #283은 profile 누락·외부 writer·정지 응답 불확실성과 복원/손상 거부, #218은 비루트 이미지와 가변 이관 경로·실행별 출력 분리·새 세션 원본 GET 0을 회귀로 확인했다.
