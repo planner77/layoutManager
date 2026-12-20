@@ -190,6 +190,23 @@ class G7DeployPolicyTests(unittest.TestCase):
                 self.assertEqual(command.call_count, 1)
                 self.assertNotIn("stop", command.call_args.args[0])
 
+    def test_post_commit_inspection_failure_is_never_retryable(self):
+        view = {"decision": "UPGRADE_COMPATIBLE", "enginePlanId": "a"*64}
+        stamp = {"inventory": "b"*64}
+        plan = deploy.build_plan(view, stamp)
+        for error in (deploy.Blocked("G7_DEPLOY_POSTCHECK_FAILED"), ValueError("PRIVATE_CANARY")):
+            with (mock.patch.object(Path, "resolve", return_value=self.env),
+                  mock.patch.object(deploy, "inspect", return_value=(self.context, view, stamp)),
+                  mock.patch.object(deploy, "upgrade", return_value={"state": "G7_UPGRADE_HOST_COMPLETE_APP_STOPPED"}),
+                  mock.patch.object(deploy, "_postcheck", side_effect=error),
+                  mock.patch.object(deploy, "emit") as emit):
+                code = deploy.main([str(self.env), "execute", "--approve-plan", plan["planId"], "--json"])
+            output = emit.call_args.args[0]
+            self.assertEqual(code, 1)
+            self.assertFalse(output["retryable"])
+            self.assertEqual(output["observedEffects"]["maintenance"], "HELPER_COMPLETE")
+            self.assertNotIn("PRIVATE_CANARY", json.dumps(output))
+
     def test_wrong_mode_cannot_start(self):
         view = {"decision": "FRESH_INSTALL", "appState": "absent"}
         with self.assertRaises(deploy.Blocked):

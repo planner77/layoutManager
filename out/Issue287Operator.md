@@ -31,7 +31,7 @@ SCENE_CPU_WORKER_ENABLED=false
 ```
 
 - 미사용 시 profile을 지정하지 않는다. Worker가 없으면 이미지를 요구하지 않는다. 같은 버전의 정지 Worker가 남으면 그 이미지도 `GHCR_CPU_WORKER_IMAGE`로 고정한다.
-- 사용 시 두 플래그를 모두 `true`로 바꾸고 `COMPOSE_PROFILES=scene-cpu-worker`, `GHCR_CPU_WORKER_IMAGE=<repository>@sha256:<승인 Worker digest>`를 수동 설정한다. 쉘의 덮어쓰기와 App·Worker origin을 확인한다. 전환할 때 기존 실행 설정이 다르면 먼저 쓰기를 중단하고 기존 승인 설정에서 해당 컨테이너를 정지한 뒤 재계획한다.
+- 사용 시 두 플래그를 모두 `true`로 바꾸고 `COMPOSE_PROFILES=scene-cpu-worker`, `GHCR_CPU_WORKER_IMAGE=<repository>@sha256:<승인 Worker digest>`를 수동 설정한다. 표준 Compose 이름(project-service-1)을 사용하고 compatibility 모드는 사용하지 않는다. 쉘의 덮어쓰기와 App·Worker origin을 확인한다. 전환할 때 기존 실행 설정이 다르면 먼저 쓰기를 중단하고 기존 승인 설정에서 해당 컨테이너를 정지한 뒤 재계획한다.
 - 목표 변경 전 이전 Worker가 남아 있으면 기존 승인 참조를 `G7_PREVIOUS_WORKER_PIN`에 기록하고 새 Worker는 목표 참조로 지정한다. 이관 직후에도 이전 컨테이너가 남아 있는 동안 해당 pin을 유지한다.
 - 기존 설치 manifest가 버전 태그를 저장했다면 동일 버전 조회에서 참조 문자열을 바꾸지 않는다. `G7_APP_PIN`·`G7_MIGRATOR_PIN`에 별도 승인 `repository@sha256:…`를 넣는다. 이관 전 설치본 및 직전 버전 태그에는 `G7_PREVIOUS_APP_PIN`·`G7_PREVIOUS_MIGRATOR_PIN`을 사용한다. Docker RepoDigests와 ID의 실제 매핑이 없으면 중단한다. 태그, label, local ID만으로 승인할 수 없다. CLI가 서명이나 Owner GO의 진위를 대신 확인하지 않는다.
 
@@ -77,7 +77,7 @@ python3 src/scripts/g7-deploy.py .env status --json
 
 ### 실패와 복원
 
-계획 변경은 기존 승인을 폐기한다. `observedEffects`에서 App 중지 요청·관측, 시작 요청, 복원 볼륨 생성 및 이관 요청 여부를 확인한다. 시작에 실패해도 교체된 서비스를 임의로 정지하지 않는다. App 실행 가능성을 전제로 접근을 통제하고 정확한 컨테이너를 재확인한다. 잘못된 백업은 App 정지 및 격리 볼륨 생성 이후에 엔진에서 거부될 수도 있다. 정지 응답 유실·부분 실패는 실제 상태를 재조회하고 자동 재시도하지 않는다. HOLD에서 lock이나 journal을 지우지 않는다. 원본을 보존하고 승인된 #283 절차로 새 볼륨을 검증한다. #209 백업을 선택한 경우에 한해 모든 Writer가 정지하고 별도 복원 승인이 있는 상태에서 다음을 사용한다.
+계획 변경은 기존 승인을 폐기한다. `observedEffects`에서 App 중지 요청·관측, 시작 요청, 복원 볼륨 생성 및 이관 요청 여부를 확인한다. HELPER_COMPLETE 뒤 사후 검사 실패는 이미 이관된 상태일 수 있다. 재실행하지 말고 DB와 manifest 및 모든 Writer를 점검한다. 시작에 실패해도 교체된 서비스를 임의로 정지하지 않는다. App 실행 가능성을 전제로 접근을 통제하고 정확한 컨테이너를 재확인한다. 잘못된 백업은 App 정지 및 격리 볼륨 생성 이후에 엔진에서 거부될 수도 있다. 정지 응답 유실·부분 실패는 실제 상태를 재조회하고 자동 재시도하지 않는다. HOLD에서 lock이나 journal을 지우지 않는다. 원본을 보존하고 승인된 #283 절차로 새 볼륨을 검증한다. #209 백업을 선택한 경우에 한해 모든 Writer가 정지하고 별도 복원 승인이 있는 상태에서 다음을 사용한다.
 
 ```bash
 python3 src/scripts/g7-upgrade.py .env restore --backup "$BACKUP_UUID" --restore-volume "$NEW_UNUSED_VOLUME"

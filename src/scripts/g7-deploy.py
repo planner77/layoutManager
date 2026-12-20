@@ -22,6 +22,9 @@ class Blocked(Exception):
         self.effects = effects
 
 
+HOST_ERRORS = (Blocked, OSError, ValueError, KeyError, TypeError, IndexError, AttributeError)
+
+
 def command(argv, *, allow_failure=False):
     try:
         result = subprocess.run(argv, text=True, capture_output=True, check=False)
@@ -394,10 +397,11 @@ def apply(env_file, project_name, context, plan):
         try:
             _start(context)
             after = _postcheck(env_file, project_name, context, must_be_stopped=False)
-        except Blocked as error:
+        except HOST_ERRORS as error:
             # On drift the current service may no longer be the one we launched.
             # Never stop an unverified replacement using its Compose name.
-            raise Blocked(error.code, {"appStart": "REQUESTED_RECHECK_REQUIRED"}) from None
+            code = error.code if isinstance(error, Blocked) else "G7_DEPLOY_POSTCHECK_FAILED"
+            raise Blocked(code, {"appStart": "REQUESTED_RECHECK_REQUIRED"}) from None
         return {"state": "STARTED_VERIFIED_IMAGE", "health": after["health"],
                 "nextAction": "VERIFY_HEALTH_LOGIN_GRANTS_CAD_AUDIT"}
     if mode == "FRESH_INSTALL":
@@ -406,10 +410,11 @@ def apply(env_file, project_name, context, plan):
         try:
             command(context["compose"] + ["up", "-d", "--no-build", "--pull", "never", "app"])
             after = _postcheck(env_file, project_name, context, must_be_stopped=False)
-        except Blocked as error:
+        except HOST_ERRORS as error:
             # On drift the current service may no longer be the one we launched.
             # Never stop an unverified replacement using its Compose name.
-            raise Blocked(error.code, {"appStart": "REQUESTED_RECHECK_REQUIRED"}) from None
+            code = error.code if isinstance(error, Blocked) else "G7_DEPLOY_POSTCHECK_FAILED"
+            raise Blocked(code, {"appStart": "REQUESTED_RECHECK_REQUIRED"}) from None
         return {"state": "FRESH_INSTALLED", "health": after["health"],
                 "nextAction": "COMPLETE_ONE_TIME_ADMIN_SETUP_AND_VERIFY_BUSINESS"}
     if mode == "RESTART_SAME_RELEASE":
@@ -421,12 +426,20 @@ def apply(env_file, project_name, context, plan):
     # #209 performs stop, writer0, backup, lock/hold, journal, SQL approval,
     # postcheck and manifest atomically; this layer must never replicate them.
     action = "apply" if mode == "UPGRADE_MIGRATION_REQUIRED" else "auto"
-    result = upgrade(env_file, action, project_name,
-                     plan["enginePlanId"] if action == "apply" else None,
-                     inventory=context["inventory"], engine=plan["enginePlanId"])
-    if result.get("state") != "G7_UPGRADE_HOST_COMPLETE_APP_STOPPED":
-        raise Blocked("G7_DEPLOY_UPGRADE_RESULT_INVALID")
-    _postcheck(env_file, project_name, context, must_be_stopped=True)
+    effects = {"maintenance": "REQUESTED_RECHECK_REQUIRED"}
+    try:
+        result = upgrade(env_file, action, project_name,
+                         plan["enginePlanId"] if action == "apply" else None,
+                         inventory=context["inventory"], engine=plan["enginePlanId"])
+        if result.get("state") != "G7_UPGRADE_HOST_COMPLETE_APP_STOPPED":
+            raise Blocked("G7_DEPLOY_UPGRADE_RESULT_INVALID")
+        effects = {"maintenance": "HELPER_COMPLETE", "appStop": "OBSERVED_STOPPED_OR_ABSENT"}
+        _postcheck(env_file, project_name, context, must_be_stopped=True)
+    except HOST_ERRORS as error:
+        code = error.code if isinstance(error, Blocked) else "G7_DEPLOY_POSTCHECK_FAILED"
+        if isinstance(error, Blocked) and error.effects and effects["maintenance"] != "HELPER_COMPLETE":
+            effects = error.effects
+        raise Blocked(code, effects) from None
     return {"state": "UPGRADED_APP_STOPPED", "targetVersion": plan["targetVersion"],
             "nextAction": "PLAN_START_SEPARATELY_AFTER_REVERIFY"}
 
@@ -492,14 +505,14 @@ def main(args=None):
             result = apply(env_file, options.project_name, new_context, plan)
             emit(result, as_json=options.json)
         return 0
-    except (Blocked, OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
+    except HOST_ERRORS as error:
         code = error.code if isinstance(error, Blocked) else "G7_DEPLOY_INSPECT_BLOCKED"
         effects = error.effects if isinstance(error, Blocked) else None
         emit({"state": "BLOCKED", "observedEffects": effects or {}, "workerState": "CONFIG_MISMATCH" if code == "G7_DEPLOY_CONFIG_MISMATCH"
               else "WRITER_RUNNING" if code == "G7_DEPLOY_WRITER_RUNNING" else "BLOCKED",
               "workerHealth": "NOT_VERIFIED", "blockers": [code], "code": code, "stage": options.action,
               "retryable": not effects and code not in ("G7_DEPLOY_RESTORE_REQUIRED", "G7_UPGRADE_RESTORE_REQUIRED"),
-              "nextAction": _field_action(code)}, as_json=options.json)
+              "nextAction": "STOP_AND_VERIFY_PARTIAL_EFFECTS" if effects else _field_action(code)}, as_json=options.json)
         return 1
 
 
