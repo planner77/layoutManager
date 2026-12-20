@@ -113,6 +113,14 @@ class ReleaseCompatPlanTests(unittest.TestCase):
         same = {**valid, 'to': '0.61.0'}
         self.run_proof(same, candidate_version='0.61.0')
 
+    def test_0643_accepts_exactly_one_compatible_step_from_0642(self):
+        for steps in (['COMPATIBLE'], ['COMPATIBLE'] * 2, ['MIGRATION']):
+            with self.subTest(steps=steps):
+                self.run_proof({'state': 'UPGRADE_COMPATIBLE', 'from': '0.64.2', 'to': '0.64.3',
+                                'steps': steps, 'requiresApproval': False},
+                               source_version='0.64.2', candidate_version='0.64.3',
+                               schema_id=compat.TREE_SCHEMA, positive=steps == ['COMPATIBLE'])
+
     def test_direct_tree_schema_patch_requires_exact_baseline_and_edge(self):
         plan = {'state': 'UPGRADE_COMPATIBLE', 'from': '0.63.0', 'to': '0.63.1',
                 'steps': ['COMPATIBLE'], 'requiresApproval': False}
@@ -170,7 +178,7 @@ class ReleaseTreeCompatTests(unittest.TestCase):
                  'files': copy.deepcopy(before['files'])}
         steps = {'0.61.0': ['COMPATIBLE', 'COMPATIBLE', 'MIGRATION'],
                  '0.61.1': ['COMPATIBLE', 'MIGRATION'], '0.62.0': ['MIGRATION']}[from_version]
-        steps = [*steps, *(['COMPATIBLE'] * ('0.63.0', '0.63.1', '0.64.0', '0.64.1', '0.64.2').index(to_version))]
+        steps = [*steps, *(['COMPATIBLE'] * ('0.63.0', '0.63.1', '0.64.0', '0.64.1', '0.64.2', '0.64.3').index(to_version))]
         plan = {'state': 'UPGRADE_MIGRATION_REQUIRED', 'from': from_version, 'to': to_version,
                 'steps': steps, 'requiresApproval': True, 'planId': 'e' * 64}
         return record, proof, before, after, histories, plan, {'migrationChecksum': checksum, 'steps': steps}
@@ -205,7 +213,7 @@ class ReleaseTreeCompatTests(unittest.TestCase):
 
     def test_exact_registered_migration_from_three_prior_releases(self):
         for source in ('0.61.0', '0.61.1', '0.62.0'):
-            for target in ('0.63.0', '0.63.1', '0.64.0', '0.64.1', '0.64.2'):
+            for target in ('0.63.0', '0.63.1', '0.64.0', '0.64.1', '0.64.2', '0.64.3'):
                 with self.subTest(source=source, target=target):
                     self.assertEqual(self.prove(self.fixture(source, target)), 2)
 

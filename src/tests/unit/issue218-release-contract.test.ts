@@ -41,6 +41,10 @@ describe('#218/#225 Scene v2 → durable Job forward G7 release',()=>{
     expect(resolveUpgradeChain(registry,'0.62.0','0.63.0')).toMatchObject([{kind:'MIGRATION'}]);
     const v63=registry.releases.find(r=>r.version==='0.63.0')!;
     expect(next).toEqual({...v63,version:packageInfo.version});
+    expect(resolveUpgradeChain(registry,'0.64.2','0.64.3'))
+      .toEqual([{from:'0.64.2',to:'0.64.3',kind:'COMPATIBLE'}]);
+    expect(()=>resolveUpgradeChain(registry,'0.64.3','0.64.2'))
+      .toThrow('G7_UPGRADE_UNSUPPORTED_PATH');
     expect(resolveUpgradeChain(registry,'0.64.1','0.64.2'))
       .toEqual([{from:'0.64.1',to:'0.64.2',kind:'COMPATIBLE'}]);
     expect(resolveUpgradeChain(registry,'0.64.0','0.64.1'))

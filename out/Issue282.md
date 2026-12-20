@@ -1,3 +1,12 @@
+## 0.64.3 한정 Owner 결정 · 2026-12-20
+
+Owner는 #286 후속 0.64.3 정식 출고와 GHCR App `latest` 이동, 로컬 운영 적용을 승인했다. 출고 전 정확한 Main SHA·세 역할 OCI digest·계획 결합과 검토 절차를 유지한다. 아래의 과거 latest 불변 규칙에 다음 한 번의 예외를 둔다.
+
+1. G7 0.64.2 → 0.64.3은 기존 스키마의 COMPATIBLE 한 단계다. 암호화 복구점과 격리 복제본에서 보존을 확인한다.
+2. 후보와 정식 3개 역할은 기존 #282 도구로 게시한다. 정식 COMPLETE와 원격 재확인 전까지 기존 latest 및 0.61.0 기준을 유지한다.
+3. 출고 잠금 아래에서 기존 latest가 0.60.0의 `sha256:c5d133a0335d3f8391f499880a3e8d38e197375b3cc298118e2701f2796aaf2c`이고 대상이 승인된 정식 App digest인 경우만 동일 OCI manifest를 latest에 한 번 기록한다. 의도와 결과를 별도 저널에 남긴다. 전후 정식 태그와 이전 버전 보존을 대조한다. 불확실한 응답과 불일치 시 자동 재시도 없이 중단한다.
+4. 이후 출고의 고정 latest 기준은 실제 검증된 0.64.3 App digest로 갱신한다. Git 태그·다른 별칭·기존 버전별 이미지는 변경하지 않는다. 운영은 세 역할의 정확한 digest를 사용한다. 실제 진행 결과는 [증거](IssueEvidence/286.md)를 따른다.
+
 # Issue #282 — 로컬 3-role GHCR 출고 계약
 
 2026-11-11 exact source `a53921a180d77861b232fb98aa6989b678aca8ac` / version `0.61.1`의 전체 release 23/23·3-role build/compatibility를 검증하고, 정확 plan에 대한 실제 Owner GO로 candidate `CANDIDATE_VERIFIED` 및 final `COMPLETE` 게시를 완료했다. 실제 시험·게시 근거는 [IssueEvidence/282](IssueEvidence/282.md)와 [TestReport](TestReport.md)를 따른다. 게시 후 독립 QA와 Manager 최종 판정은 아래 후속 항목에 기록한다. 상위 #279 PR0/Actions0 정책, #281 로컬 검증과 #283 복구 증거를 사용한다. 과거 CI/서명 workflow의 성공·승인을 신규 출고 권한으로 승계하지 않는다. 요구 원문: GitHub #282. 운영 배포·rollback·Git tag/latest 변경은 이 CLI 범위 밖이다.

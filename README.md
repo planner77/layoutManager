@@ -1,5 +1,7 @@
 # CAD Layout Manager
 
+소스 버전은 0.64.3입니다. [출고 및 로컬 운영 확인](out/IssueEvidence/286.md)에서 실제 게시·배포 상태와 이미지 기준을 확인하세요.
+
 공장·설비 DXF/DWG 도면을 등록하고 Location별로 검색·버전 관리하는 내부 웹 뷰어입니다. DXF는 dxf-viewer와 three-dxf-viewer를 지원합니다. DWG는 libredwg-web으로 지원 범위의 엔티티를 표시합니다. Viewer·지원 형식·권한의 구체 경계는 [요구사항](out/Requirements.md)과 [구조](out/Architecture.md)를 확인하세요.
 
 Three DXF에서 **보기 → 배경색 설정**을 열어 색상 선택기, 팔레트, 6자리 HEX를 사용합니다. 같은 브라우저 프로필의 이 사이트에서 모든 Three DXF 도면과 Version에 적용합니다. **기본 검정 복원**으로 초기화할 수 있습니다. 다른 브라우저나 기기로 설정이 동기화되지 않습니다. [적용 범위와 검증 기록](out/IssueEvidence/206.md)
