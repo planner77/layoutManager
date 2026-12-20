@@ -11,6 +11,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 import smoke_greenfield_runtime as smoke
@@ -163,11 +164,24 @@ def rehearse(tmp, old, new, migration):
         row = owned("container", app, nonce)
         return row["Id"], row["State"]["Running"], row["State"]["StartedAt"]
 
+    def blocked_helpers(code):
+        dest = nonce+"-never-create"
+        for args in (["auto"], ["apply", "--approve-plan", "a"*64],
+                     ["restore", "--backup", str(uuid.uuid4()), "--restore-volume", dest]):
+            result = subprocess.run([*helper, *args], text=True, capture_output=True, timeout=120)
+            diagnostic = json.loads(result.stderr.splitlines()[-1])
+            check(result.returncode == 1 and diagnostic["code"] == code and not diagnostic["observedEffects"],
+                  "wrong direct helper block")
+        check(not call("docker", "volume", "ls", "-q", "--filter", "name=^"+dest+"$"), "unexpected restore")
+
     def data(source=volume):
         script = """const fs=require('fs'),hash=require('crypto').createHash('sha256');
 const db=new (require('better-sqlite3'))('/data/db/cad.sqlite',{readonly:true,fileMustExist:true});
 if(db.pragma('integrity_check',{simple:true})!=='ok'||db.pragma('foreign_key_check').length)throw Error();
-for(const row of db.prepare('SELECT id,sha256 FROM CadFileVersion ORDER BY id').all())hash.update(JSON.stringify(row));
+for(const t of ['CadFileVersion','SceneBuildJob','SceneAsset','CurrentScene','UserRoleGrant','UserSiteGrant']){
+ const rows=db.prepare('SELECT * FROM "' + t + '"').all().map(row=>JSON.stringify(row)).sort();
+ hash.update(t).update(JSON.stringify(rows));}
+hash.update(JSON.parse(fs.readFileSync('/data/db/g7-install.json')).installId);
 function walk(p){for(const n of fs.readdirSync(p).sort()){const f=p+'/'+n;
 if(fs.lstatSync(f).isDirectory())walk(f);else hash.update(f).update(fs.readFileSync(f));}}
 walk('/data/cad');console.log(hash.digest('hex'));"""
@@ -189,6 +203,9 @@ walk('/data/cad');console.log(hash.digest('hex'));"""
         wait_health(origin)
         os.environ["G7_CI_FIRST_SETUP_CODE"] = call("docker", "exec", app, "cat", "/data/db/first-admin.code")
         try:
+            # Same approved millimetre LINE as the real Worker OCI proof.
+            smoke.DXF = b"0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n" \
+                        b"0\nLINE\n5\nA1\n8\n0\n10\n0\n20\n0\n11\n10\n21\n20\n0\nENDSEC\n0\nEOF\n"
             smoke.create(origin, scripts/"synthetic.json")
         finally:
             del os.environ["G7_CI_FIRST_SETUP_CODE"]
@@ -206,6 +223,19 @@ walk('/data/cad');console.log(hash.digest('hex'));"""
             check(deploy("status", same)["workerState"] == "MISSING", "implicit worker creation")
             call(*dc, "up", "-d", "--no-deps", "--pull", "never", "--no-build", "cpu-worker")
             owned("container", worker, nonce)
+            probe = """const db=new (require('better-sqlite3'))('/data/db/cad.sqlite',{readonly:true,fileMustExist:true});
+console.log(db.prepare(`SELECT count(*) n FROM SceneBuildJob j JOIN CurrentScene c ON j.version_id=c.version_id
+ JOIN SceneAsset a ON a.id=c.asset_id JOIN CadFileVersion v ON v.id=j.version_id
+ WHERE j.status='READY' AND j.attempt=1 AND c.revision=0 AND a.source_sha256=v.sha256
+ AND j.source_sha256=v.sha256`).get().n);"""
+            for _ in range(60):
+                if call("docker", "exec", app, "node", "-e", probe) == "1":
+                    break
+                time.sleep(1)
+            else:
+                raise RuntimeError("Worker did not publish READY")
+            baseline = data()
+            print("TC-287 real approved DXF READY attempt 1 revision 0", flush=True)
             plan = deploy("plan", same)
             check(plan["workerState"] == "RUNNING", "active worker")
             deploy("execute", "NOOP_ALREADY_RUNNING", "--approve-plan", plan["planId"])
@@ -213,7 +243,7 @@ walk('/data/cad');console.log(hash.digest('hex'));"""
             deploy("execute", "G7_DEPLOY_STALE_PLAN", "--approve-plan", plan["planId"], fail=True)
             configure(new, True, True)
             deploy("plan", "G7_DEPLOY_WRITER_RUNNING", fail=True)
-            call(*helper, "auto", fail=True)
+            blocked_helpers("G7_DEPLOY_WRITER_RUNNING")
             check(app_identity() == initial, "stopped App before worker")
             call(*dc, "stop", "cpu-worker")
         configure(new, enabled, enabled)
@@ -232,7 +262,7 @@ walk('/data/cad');console.log(hash.digest('hex'));"""
                        "--entrypoint", "sleep", old["app"], "180")
         try:
             deploy("plan", "G7_DEPLOY_VOLUME_FOREIGN", fail=True)
-            call(*helper, "auto", fail=True)
+            blocked_helpers("G7_DEPLOY_VOLUME_FOREIGN")
             check(initial == app_identity(), "unknown writer stopped app")
         finally:
             owned("container", unknown, nonce)

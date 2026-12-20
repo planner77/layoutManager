@@ -4,6 +4,7 @@ import copy
 import importlib.util
 import io
 import json
+import re
 from pathlib import Path
 import subprocess
 import unittest
@@ -64,7 +65,7 @@ class InventoryTests(unittest.TestCase):
             cid = self.ids[s]
             labels = {"com.docker.compose."+k: v for k,v in
                       (("project", "fixture"), ("service", s), ("container-number", "1"), ("oneoff", "False"))}
-            self.rows[cid] = dict(Id=cid, Image=self.images[svc["image"]]["Id"], Name="/"+s, RestartCount=0,
+            self.rows[cid] = dict(Id=cid, Image=self.images[svc["image"]]["Id"], Name="/fixture-"+s+"-1", RestartCount=0,
                 State=dict(Running=False, Status="exited", StartedAt="one", FinishedAt="two",
                            Paused=False, Restarting=False, Dead=False),
                 Mounts=[dict(Type="volume", Name="synthetic-209", RW=True, Destination="/data")],
@@ -85,7 +86,7 @@ class InventoryTests(unittest.TestCase):
         self.active = True
         self.reverse = False
         self.duplicate = False
-        self.absent = False
+        self.absent = self.collision = False
 
     def observe(self):
         def runner(cmd):
@@ -98,6 +99,11 @@ class InventoryTests(unittest.TestCase):
             elif cmd[1:3] == ["container", "inspect"]:
                 result = [] if self.absent else [self.rows[cmd[-1]]]
             elif cmd[1] == "ps":
+                if cmd[-1].startswith("name="):
+                    names = [cid for cid, row in self.rows.items() if re.fullmatch(cmd[-1][5:], row["Name"])]
+                    if self.collision and "worker" in cmd[-1]:
+                        names = ["a"*64]
+                    return subprocess.CompletedProcess(cmd, 0, "\n".join(names))
                 ids = list(self.rows)
                 return subprocess.CompletedProcess(cmd, 0, "\n".join(ids[::-1] if self.reverse else ids))
             elif "ps" in cmd:
@@ -168,11 +174,33 @@ class InventoryTests(unittest.TestCase):
                 (worker, "Mounts", worker["Mounts"]*2), (worker, "Image", self.rows[self.ids["app"]]["Image"])):
             with self.subTest(key=key), patch.dict(row, {key: value}), self.assertRaises(upgrade.Blocked):
                 self.observe()
-        for key in ("absent", "duplicate"):
+        for key in ("absent", "duplicate", "collision"):
             with patch.object(self, key, True), self.assertRaises(upgrade.Blocked):
                 self.observe()
 
+    def test_second_upgrade_cannot_strand_a_previous_container_after_commit(self):
+        # A verified A attachment is valid immediately after A -> B. Moving
+        # B -> C must not commit while the now two-releases-old role remains.
+        current = dict(self.install, version="0.58.0")
+        for service in upgrade.ROLES:
+            rows = {self.ids[service]: self.rows[self.ids[service]]}
+            old_image = copy.deepcopy(self.images[rows[self.ids[service]]["Image"]])
+            old_image["Config"]["Labels"]["org.opencontainers.image.version"] = "0.57.0"
+            old_image["Id"] = "sha256:" + "e"*64
+            rows[self.ids[service]] = dict(rows[self.ids[service]], Image=old_image["Id"])
+            releases = [dict(version="0.58.1", ids={"migrate": "id"}, worker="pinned"),
+                        dict(version="0.58.0", ids={})]
+            with self.subTest(service=service), patch.object(upgrade, "container_list", return_value=rows), \
+                    patch.object(upgrade, "release", side_effect=releases), \
+                    patch.object(upgrade, "installations", return_value=(current, {"version": "0.57.0"})), \
+                    patch.dict(self.images, {old_image["Id"]: old_image}), self.assertRaisesRegex(
+                        upgrade.Blocked, "STALE_ATTACHMENT"):
+                self.observe()
+
     def test_pin_is_not_config_id_or_an_unrelated_repository(self):
+        tag, pin = APP, self.install["appImage"]
+        self.images[tag] = self.images[pin]
+        self.assertEqual(upgrade.pinned(tag, pin, self.repo, self.images.__getitem__), self.images[pin]["Id"])
         ref = self.service["image"]
         for pin in (ref.split("@")[0], ref.replace(self.repo, "other/repo"), self.repo+"@"+self.worker["Image"]):
             with self.assertRaises(upgrade.Blocked):
@@ -222,11 +250,11 @@ class PairTests(unittest.TestCase):
 def observation():
     return dict(target={"ids": {"app": image("app")["Id"], "migrate": image("migrator")["Id"]}},
                 view={"writerState": "STOPPED"}, blocked=None,
-                stamp={"inventory": {}, "installed": {"version": "0.58.1"}, "targetVersion": "0.58.1"})
+                stamp={"config": "cfg", "env": "env", "volume": {}, "inventory": {}, "installed": {"version": "0.58.1"}, "targetVersion": "0.58.1"})
 
 
 class HostTests(unittest.TestCase):
-    def invoke(self, action, *, writer=False, source_exists=True, cli_output=None, foreign_app=False, busy=False, lost=False, drift=False):
+    def invoke(self, action, *, writer=False, source_exists=True, cli_output=None, foreign_app=False, busy=False, lost=False, drift=False, closing_write=False, post_writer=False):
         calls = []
         def fake(command, **kwargs):
             calls.append(command)
@@ -249,7 +277,8 @@ class HostTests(unittest.TestCase):
                 output = json.dumps([{"Mounts": [{"Destination": "/data", "Type": "volume", "Name": "other-installation"}]}])
             elif command[:2] == ["docker", "run"]:
                 if command[-1] == "plan" and action != "plan":
-                    output = json.dumps(dict(state="RESTART_SAME_RELEASE", planId="a"*64,
+                    changed = closing_write and any("stop" in call for call in calls)
+                    output = json.dumps(dict(state="RESTART_SAME_RELEASE", planId=("b" if changed else "a")*64,
                                              **{"from": "0.58.1", "to": "0.58.1", "steps": []}))
                 else:
                     output = cli_output or '{"state":"G7_GREENFIELD_READY"}\n'
@@ -259,7 +288,7 @@ class HostTests(unittest.TestCase):
             if foreign_app:
                 raise upgrade.Blocked("G7_DEPLOY_VOLUME_FOREIGN")
             state = observation()
-            if busy:
+            if busy or post_writer and any("G7_UPGRADE_MAINTENANCE_ACK=APP_STOPPED_BY_HOST_HELPER" in c for c in calls):
                 state["view"]["writerState"] = "WRITER_RUNNING"
             if drift and any(x[:2] == ["docker", "run"] for x in calls):
                 state["stamp"]["inventory"]["cpu-worker"] = {}
@@ -343,6 +372,25 @@ class HostTests(unittest.TestCase):
             self.assertNotEqual(result, 0)
             self.assertEqual(any("stop" in cmd for cmd in calls), case == "lost")
             self.assertFalse(any("G7_UPGRADE_MAINTENANCE_ACK=APP_STOPPED_BY_HOST_HELPER" in cmd for cmd in calls))
+
+    def test_recheck_engine_after_stop_and_no_success_on_postflight_writer(self):
+        for action in ("auto", "apply"):
+            calls, result, _ = self.invoke(action, closing_write=True)
+            self.assertEqual(result, "G7_DEPLOY_STALE_PLAN")
+            self.assertTrue(any("stop" in c for c in calls))
+            self.assertFalse(any("G7_UPGRADE_MAINTENANCE_ACK=APP_STOPPED_BY_HOST_HELPER" in c for c in calls))
+            _, result, output = self.invoke(action, post_writer=True)
+            self.assertEqual(result, "G7_DEPLOY_WRITER_RUNNING")
+            self.assertNotIn("HOST_COMPLETE", output)
+
+    def test_forbidden_scalar_diagnostics(self):
+        for key in ("action", "decision", "step", "recovery", "planHash"):
+            self.assertEqual(upgrade.safe_diagnostic({"state":"BLOCKED", key:"PRIVATE_CANARY_SECRET"}),
+                             {"state":"BLOCKED"})
+        for key, invalid in (("code","G7_PRIVATE_CANARY_SECRET"), ("phase", 123), ("retryable", 123),
+                             ("from", 123), ("requiresApproval", "true"), ("stage", "PRIVATE_CANARY")):
+            with self.assertRaises(upgrade.Blocked):
+                upgrade.safe_diagnostic({"state":"BLOCKED", key:invalid})
 
     def test_restore_racing_existing_volume_never_mkdir_or_chown(self):
         calls = []

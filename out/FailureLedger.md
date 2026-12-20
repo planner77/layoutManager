@@ -4297,3 +4297,51 @@ WSL2 내부의 8300 상태 응답을 Windows 접근 가능 근거로 사용했�
 ### LM287-PREP-01 · 문서 검증 선택 공간 의존 파일 누락
 
 준비 단계 docs run `issue-287-20261220T132341-210e28c561f7`은 선택 작업공간의 package-lock.json 부재로 FAIL/stale 및 필수 NOT RUN. 기준 package·lock 원본을 추가, blob SHA 대조 후 `issue-287-20261220T132402-75b3cba603d0` docs PASS/stale=false. 실제 문서 링크는 기준 Git tree 존재 검증에 한정. 제품 실행/독립 QA 미실행 유지. [준비 증거](IssueEvidence/287.md).
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `affected-integration` · `NOT RUN` · code `None` · module `affected-integration` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `worker-release-contract` · `NOT RUN` · code `None` · module `worker-release-contract` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `cli-contract` · `NOT RUN` · code `None` · module `cli-contract` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `workflow-contract` · `NOT RUN` · code `None` · module `workflow-contract` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `recovery-contract` · `NOT RUN` · code `None` · module `recovery-contract` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `build` · `NOT RUN` · code `None` · module `build` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `g7-browser` · `NOT RUN` · code `None` · module `g7-browser` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `master-migration-browser` · `NOT RUN` · code `None` · module `master-migration-browser` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `scene-browser` · `NOT RUN` · code `None` · module `scene-browser` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `affected-browser` · `NOT RUN` · code `None` · module `affected-browser` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `app-smoke` · `NOT RUN` · code `None` · module `app-smoke` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `g7-policy` · `NOT RUN` · code `None` · module `g7-policy` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `g7-upgrade-policy` · `NOT RUN` · code `None` · module `g7-upgrade-policy` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `oci-negative` · `NOT RUN` · code `None` · module `oci-negative` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `docker-roles` · `NOT RUN` · code `None` · module `docker-roles` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `g7-compose` · `NOT RUN` · code `None` · module `g7-compose` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `recovery-docker` · `NOT RUN` · code `None` · module `recovery-docker` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `scene-worker-integration` · `NOT RUN` · code `None` · module `scene-worker-integration` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `scene-worker-oci` · `NOT RUN` · code `None` · module `scene-worker-oci` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `scene-http-oci-viewer` · `NOT RUN` · code `None` · module `scene-http-oci-viewer` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `planning-or-evidence` · `NOT RUN` · code `None` · module `planning-or-evidence` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #287 · [evidence](IssueEvidence/287.md) · run `issue-287-20261220T134732-9ac3efa17761` · `SOURCE_DRIFT` · FAIL · cause source identity or change scope changed during verification · fix pending · retest required.
+
+### LM287-WORKER-01 · 독립 QA 1차 보완 · 2026-12-20
+
+822f54b의 독립 검토에서 연속 이관 후 두 릴리스 전 attachment가 뒤늦게 거부되는 경로, App 종료 중 마지막 쓰기 이후 호환 이관 재승인 누락, helper 사후 관측·이름 충돌·허용 필드 출력 검증 누락 및 실패 후 이름 기반 stop을 발견했다. 첫 전체 실행 issue-287-20261220T134732-9ac3efa17761은 root가 SIGINT로 중단했다. 중단 시 자동 기록된 stale/SOURCE_DRIFT는 종료 source를 확인하지 못했다는 의미다. NOT RUN을 승계하지 않는다. STALE_ATTACHMENT, stop 뒤 엔진 재검사와 writer zero, 변경 전후 실제 역할, 출력 enum과 부작용 표시, 합성 DXF READY·직접 3개 경로 회귀를 보완했다. LM286-SELECT-01의 최초 집중 계약 검사 41건 중 2건은 추가한 g7-compose 누락을 기대 집합에서 발견했다. 보완 후 41건 통과. LM287-PREP-01은 완전한 worktree와 lock으로 재검증한다.

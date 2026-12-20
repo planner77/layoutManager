@@ -16,9 +16,10 @@ import sys
 
 
 class Blocked(Exception):
-    def __init__(self, code):
+    def __init__(self, code, effects=None):
         super().__init__(code)
         self.code = code
+        self.effects = effects
 
 
 def command(argv, *, allow_failure=False):
@@ -112,8 +113,12 @@ def upgrade(env_file, action, project_name=None, approved=None, *, inventory=Non
             data = obj
     if result.returncode:
         code = (data or {}).get("code")
+        allowed = {"appStop": {"REQUESTED_UNCONFIRMED", "OBSERVED_STOPPED_OR_ABSENT"},
+                   "maintenance": {"REQUESTED_RECHECK_REQUIRED"}}
+        effects = {k: v for k, v in (data or {}).get("observedEffects", {}).items()
+                   if k in allowed and isinstance(v, str) and v in allowed[k]}
         raise Blocked(code if isinstance(code, str) and re.fullmatch(r"G7_[A-Z0-9_]{1,72}", code)
-                      else "G7_DEPLOY_UPGRADE_FAILED")
+                      else "G7_DEPLOY_UPGRADE_FAILED", effects)
     if data is None:
         raise Blocked("G7_DEPLOY_HELPER_RESPONSE_INVALID")
     if action == "plan":
@@ -389,9 +394,10 @@ def apply(env_file, project_name, context, plan):
         try:
             _start(context)
             after = _postcheck(env_file, project_name, context, must_be_stopped=False)
-        except Blocked:
-            command(context["compose"] + ["stop", "app"], allow_failure=True)
-            raise
+        except Blocked as error:
+            # On drift the current service may no longer be the one we launched.
+            # Never stop an unverified replacement using its Compose name.
+            raise Blocked(error.code, {"appStart": "REQUESTED_RECHECK_REQUIRED"}) from None
         return {"state": "STARTED_VERIFIED_IMAGE", "health": after["health"],
                 "nextAction": "VERIFY_HEALTH_LOGIN_GRANTS_CAD_AUDIT"}
     if mode == "FRESH_INSTALL":
@@ -400,9 +406,10 @@ def apply(env_file, project_name, context, plan):
         try:
             command(context["compose"] + ["up", "-d", "--no-build", "--pull", "never", "app"])
             after = _postcheck(env_file, project_name, context, must_be_stopped=False)
-        except Blocked:
-            command(context["compose"] + ["stop", "app"], allow_failure=True)
-            raise
+        except Blocked as error:
+            # On drift the current service may no longer be the one we launched.
+            # Never stop an unverified replacement using its Compose name.
+            raise Blocked(error.code, {"appStart": "REQUESTED_RECHECK_REQUIRED"}) from None
         return {"state": "FRESH_INSTALLED", "health": after["health"],
                 "nextAction": "COMPLETE_ONE_TIME_ADMIN_SETUP_AND_VERIFY_BUSINESS"}
     if mode == "RESTART_SAME_RELEASE":
@@ -437,7 +444,7 @@ def emit(value, *, as_json):
                 "recoveryStage",
                 "projectKey", "volumeKey", "volumeState", "registryChain",
                 "planId", "effects", "approvalRequired", "code", "stage",
-                "retryable", "nextAction"):
+                "retryable", "observedEffects", "nextAction"):
         if key in value:
             print(key + ": " + json.dumps(value[key], ensure_ascii=False))
     if value.get("state") == "RESTART_SAME_RELEASE":
@@ -487,10 +494,11 @@ def main(args=None):
         return 0
     except (Blocked, OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
         code = error.code if isinstance(error, Blocked) else "G7_DEPLOY_INSPECT_BLOCKED"
-        emit({"state": "BLOCKED", "workerState": "CONFIG_MISMATCH" if code == "G7_DEPLOY_CONFIG_MISMATCH"
+        effects = error.effects if isinstance(error, Blocked) else None
+        emit({"state": "BLOCKED", "observedEffects": effects or {}, "workerState": "CONFIG_MISMATCH" if code == "G7_DEPLOY_CONFIG_MISMATCH"
               else "WRITER_RUNNING" if code == "G7_DEPLOY_WRITER_RUNNING" else "BLOCKED",
               "workerHealth": "NOT_VERIFIED", "blockers": [code], "code": code, "stage": options.action,
-              "retryable": code not in ("G7_DEPLOY_RESTORE_REQUIRED", "G7_UPGRADE_RESTORE_REQUIRED"),
+              "retryable": not effects and code not in ("G7_DEPLOY_RESTORE_REQUIRED", "G7_UPGRADE_RESTORE_REQUIRED"),
               "nextAction": _field_action(code)}, as_json=options.json)
         return 1
 

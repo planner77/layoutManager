@@ -242,7 +242,7 @@ def container_list(compose, declared, volume, runner):
     for service in ROLES:
         matches = ids(compose + ["--profile", PROFILE, "ps", "--all", "--quiet", service])
         require(len(matches) <= 1, "REPLICA_CONFLICT")
-        name = declared["services"][service].get("container_name")
+        name = declared["services"][service].get("container_name") or f"{project}-{service}-1"
         if name:
             require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", name), "CONTAINER_NAME_CONFLICT")
             require(ids(ps + ["name=^/" + re.escape(name) + "$"]) == matches, "CONTAINER_NAME_CONFLICT")
@@ -257,7 +257,7 @@ def container_list(compose, declared, volume, runner):
         require(len(rows) == 1 and rows[0]["Id"] == cid, "CONTAINER_CHANGED")
         c = rows[0]
         labels = c["Config"]["Labels"]
-        name = declared["services"][service].get("container_name")
+        name = declared["services"][service].get("container_name") or f"{project}-{service}-1"
         require(labels["com.docker.compose.project"] == project and labels["com.docker.compose.service"] == service
                 and labels.get("com.docker.compose.oneoff", "").lower() == "false"
                 and labels.get("com.docker.compose.container-number") == "1"
@@ -329,6 +329,9 @@ def observe(compose, config, volume, runner):
         version = image["Config"]["Labels"]["org.opencontainers.image.version"]
         running = c["State"]["Running"]
         if version not in releases and previous and version == previous["version"] and not running:
+            # Crossing another edge would leave a container two releases behind.
+            # Refuse before stop/DDL, while its release is still identifiable.
+            require(installed["version"] == target["version"], "STALE_ATTACHMENT")
             releases[version] = release(previous, old_pins.get(WORKER) if worker_version == version else None,
                                         repo, old_pins, inspect)
         identity = releases.get(version)
@@ -362,7 +365,7 @@ def observe(compose, config, volume, runner):
     mismatch |= busy and not enabled
     blocked = "CONFIG_MISMATCH" if mismatch else "WRITER_RUNNING" if migrating or (busy and not noop) else None
     state = ("CONFIG_MISMATCH" if mismatch else "WRITER_RUNNING" if busy and not noop else
-             "RUNNING" if busy else "STALE_STOPPED" if worker and worker_version != installed["version"]
+             "RUNNING" if busy else "STALE_STOPPED" if worker and previous and worker_version == previous["version"]
              else "DISABLED" if not enabled else "STOPPED" if worker else "MISSING")
     view = dict(desiredWorkerEnabled=enabled, workerProfileActive=active, workerState=state,
                 workerContainerId=worker["Id"] if worker else None, workerImageId=worker["Image"] if worker else None,
@@ -379,6 +382,39 @@ def observe(compose, config, volume, runner):
                          state=app.get("status", "absent"), health=health))
 
 
+ENGINE_CODES = {
+    "G7_UPGRADE_UNSUPPORTED_PATH",
+    "G7_UPGRADE_UNSUPPORTED_MODE",
+    "G7_UPGRADE_SCHEMA_INCOMPATIBLE",
+    "G7_UPGRADE_PAIR_MISMATCH",
+    "G7_UPGRADE_STORAGE_UNSAFE",
+    "G7_UPGRADE_DATA_INTEGRITY",
+    "G7_UPGRADE_DATA_CHANGED",
+    "G7_UPGRADE_BACKUP_REQUIRED",
+    "G7_UPGRADE_RESTORE_REQUIRED",
+    "G7_UPGRADE_APPROVAL_REQUIRED",
+    "G7_UPGRADE_MAINTENANCE_REQUIRED",
+    "G7_UPGRADE_INSTALL_UNKNOWN",
+    "G7_UPGRADE_MIGRATION_FAILED",
+    "G7_UPGRADE_RESTORE_TARGET_INVALID",
+    "G7_UPGRADE_BACKUP_INVALID",
+    "G7_UPGRADE_SETUP_INCOMPLETE",
+    "G7_AUTO_CONFIGURATION",
+    "G7_AUTO_RELEASE_INVALID",
+    "G7_AUTO_IMAGE_PAIR_INVALID",
+    "G7_AUTO_STORAGE_INVALID",
+    "G7_AUTO_STORAGE_UNSAFE",
+    "G7_AUTO_FILE_UNSAFE",
+    "G7_AUTO_INSTALL_INVALID",
+    "G7_AUTO_RELEASE_MISMATCH",
+    "G7_AUTO_NONEMPTY_VOLUME_USE_NEW_EMPTY_VOLUME",
+    "G7_AUTO_SETUP_ALREADY_COMPLETE",
+    "G7_AUTO_SETUP_EXPIRED",
+    "G7_AUTO_SETUP_INCOMPLETE",
+    "G7_GREENFIELD_SETUP_BLOCKED",
+}
+
+
 def safe_diagnostic(value):
     """Only explicit scalar fields and bounded, verified registry edge kinds cross stdout.
 
@@ -387,12 +423,9 @@ def safe_diagnostic(value):
     """
     if not isinstance(value, dict) or ("state" not in value and "code" not in value):
         return None
-    safe_keys = {"state", "code", "stage", "retryable", "nextAction", "action", "mode",
-                 "planHash", "decision", "backupId", "sourceVersion", "targetVersion",
-                 "restoreRequired", "step", "planId", "from", "to", "requiresApproval",
-                 "phase", "recovery"}
-    safe = {key: item for key, item in value.items() if key in safe_keys
-            and isinstance(item, (str, bool, int, type(None)))}
+    safe_keys = {"state", "code", "stage", "retryable", "nextAction", "mode",
+                 "backupId", "sourceVersion", "planId", "from", "to", "requiresApproval", "phase"}
+    safe = {key: item for key, item in value.items() if key in safe_keys}
     if "steps" in value:
         steps = value["steps"]
         if (not isinstance(steps, list) or len(steps) > 64
@@ -408,12 +441,24 @@ def safe_diagnostic(value):
                     phase=r"LOCKED|BACKED_UP|MIGRATED|POSTCHECKED|COMPLETE|RESTORE_REQUIRED|FAILED_PREWRITE",
                     nextAction=r"VERIFY_RECOVERY_SET_AND_RESTORE_ISOLATED|CHECK_BACKUP_PREREQUISITES|REVIEW_PLAN_AND_APPROVE|STOP_APP_AND_VERIFY_IMAGE_PAIR|RUN_PREFLIGHT")
     for key, item in safe.items():
-        if isinstance(item, str) and not re.fullmatch(patterns.get(key, r"[A-Za-z0-9_-]{1,96}"), item):
+        if key == "steps" or key == "backupId" and item is None:
+            continue
+        if key in ("retryable", "requiresApproval"):
+            valid = type(item) is bool
+        elif key == "code":
+            valid = isinstance(item, str) and item in ENGINE_CODES
+        elif key in ("from", "planId") and value.get("state") == "FRESH_INSTALL":
+            valid = item == ""
+        else:
+            valid = isinstance(item, str) and re.fullmatch(patterns[key], item)
+        if not valid:
             raise Blocked("G7_UPGRADE_HOST_OUTPUT_INVALID")
     return safe
 
 
-def main(args=None):
+def main(args=None, effects=None):
+    if effects is None:
+        effects = {}
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("env_file", type=Path)
     parser.add_argument("action", choices=("preflight", "plan", "auto", "apply", "status", "restore"))
@@ -496,9 +541,8 @@ def main(args=None):
         if options.action != "restore":
             readonly = command.copy()
             readonly[readonly.index("--mount")+1] += ",readonly,volume-nocopy"
-            result = run(readonly + ["--entrypoint", "node", migrator_id, "--import", "tsx",
-                                     "scripts/g7-greenfield.ts", "plan"])
-            plan = safe_diagnostic(json.loads(result.stdout))
+            readonly += ["--entrypoint", "node", migrator_id, "--import", "tsx", "scripts/g7-greenfield.ts", "plan"]
+            plan = safe_diagnostic(json.loads(run(readonly).stdout))
             require(plan and plan["from"] == before["installed"]["version"]
                     and plan["to"] == before["targetVersion"]
                     and re.fullmatch(r"[a-f0-9]{64}", plan["planId"]), "UPGRADE_CHAIN_INVALID")
@@ -508,18 +552,24 @@ def main(args=None):
                     options.action == "auto" and plan["state"] == "UPGRADE_MIGRATION_REQUIRED"):
                 raise Blocked("G7_UPGRADE_APPROVAL_REQUIRED")
         require(before == snapshot(), "STALE_PLAN")
+        effects["appStop"] = "REQUESTED_UNCONFIRMED"
         run(compose + ["stop", "app"])
         running = run(["docker", "ps", "--quiet", "--filter", "volume=" + source_volume]).stdout.strip()
         if running:
             raise Blocked("G7_UPGRADE_WRITER_NOT_STOPPED")
         after = snapshot()
         require(not after["inventory"].get("app", {}).get("running"), "WRITER_RUNNING")
-        for observation in (before, after):
-            app = observation["inventory"].get("app")
-            if app:
-                for key in ("running", "status", "finished"):
-                    app.pop(key)
+        effects["appStop"] = "OBSERVED_STOPPED_OR_ABSENT"
+        app = before["inventory"].get("app")
+        if app and app["running"]:
+            stopped = after["inventory"].get("app")
+            require(stopped and stopped["status"] == "exited", "STALE_PLAN")
+            app.update(running=False, status="exited", finished=stopped["finished"])
         require(before == after, "STALE_PLAN")
+        if options.action != "restore":
+            # A final App transaction during shutdown invalidates even a
+            # COMPATIBLE approval. Re-read the engine's logical DB/CAD digest.
+            require(safe_diagnostic(json.loads(run(readonly).stdout)) == plan, "STALE_PLAN")
         command += ["--env", "G7_UPGRADE_MAINTENANCE_ACK=APP_STOPPED_BY_HOST_HELPER"]
     # An immutable local IMAGE ID prevents tag retargeting after inspection.
     cli = [options.action]
@@ -532,10 +582,12 @@ def main(args=None):
             raise Blocked("G7_UPGRADE_RESTORE_TARGET_NOT_EMPTY")
         nonce = secrets.token_hex(16)
         label = "com.planner77.g7.restore-owner"
+        effects["restoreVolume"] = "CREATE_REQUESTED"
         run(["docker", "volume", "create", "--label", label + "=" + nonce, target_volume])
         created = json.loads(run(["docker", "volume", "inspect", target_volume]).stdout)[0]
         if (created.get("Labels") or {}).get(label) != nonce:
             raise Blocked("G7_UPGRADE_RESTORE_TARGET_NOT_EMPTY")
+        effects["restoreVolume"] = "CREATED_OWNER_VERIFIED"
         run(["docker", "run", "--rm", "--network", "none", "--pull", "never", "--user", "0",
              "--mount", "type=volume,source=" + target_volume + ",target=/restore",
              "--entrypoint", "sh", migrator_id, "-c",
@@ -549,7 +601,18 @@ def main(args=None):
         # before launching the immutable migrator, including non-Compose writers.
         if run(["docker", "ps", "--quiet", "--filter", "volume=" + source_volume]).stdout.strip():
             raise Blocked("G7_UPGRADE_WRITER_NOT_STOPPED")
+        effects["maintenance"] = "REQUESTED_RECHECK_REQUIRED"
     result = run(command, allow_failure=True)
+    if mutating and result.returncode == 0:
+        final = snapshot()
+        require(all(final[k] == after[k] for k in ("inventory", "config", "env", "volume", "targetVersion")),
+                "POSTCHECK_FAILED")
+        if options.action == "restore":
+            require(final == after, "POSTCHECK_FAILED")
+        else:
+            require(final["installed"]["version"] == after["targetVersion"], "POSTCHECK_FAILED")
+        if run(["docker", "ps", "--quiet", "--filter", "volume=" + source_volume]).stdout.strip():
+            raise Blocked("G7_UPGRADE_WRITER_NOT_STOPPED")
     # The CLI contract emits only safe structured diagnostics. Do not forward a
     # Docker/native stack trace if the process fails before reaching that CLI.
     for stream, destination in ((result.stdout, sys.stdout), (result.stderr, sys.stderr)):
@@ -565,15 +628,16 @@ def main(args=None):
         raise Blocked("G7_UPGRADE_MIGRATOR_FAILED_APP_STOPPED")
     if mutating:
         print(json.dumps({"state": "G7_UPGRADE_HOST_COMPLETE_APP_STOPPED", "verifiedAppImageId": app_id,
-                          "nextAction": "Confirm App still resolves to verifiedAppImageId, start it, then verify health, login, grants and CAD."}))
+                          "nextAction": "Keep writers stopped. Verify recovery or obtain a separate start plan and approval."}))
     return 0
 
 
 if __name__ == "__main__":
+    effects = {}
     try:
-        sys.exit(main())
+        sys.exit(main(effects=effects))
     except (Blocked, OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as error:
         code = str(error) if isinstance(error, Blocked) else "G7_UPGRADE_HOST_BLOCKED"
-        print(json.dumps({"code": code, "stage": "HOST", "retryable": False,
+        print(json.dumps({"code": code, "stage": "HOST", "retryable": False, "observedEffects": effects,
                           "nextAction": "Keep App stopped; inspect the documented preflight/restore procedure."}), file=sys.stderr)
         sys.exit(1)

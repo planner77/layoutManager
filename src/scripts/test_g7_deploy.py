@@ -179,6 +179,17 @@ class G7DeployPolicyTests(unittest.TestCase):
         self.assertEqual(emit.call_args.args[0]["code"], "G7_DEPLOY_STALE_PLAN")
         apply.assert_not_called()
 
+    def test_failed_launch_does_not_stop_an_unverified_replacement(self):
+        for mode, operation in (("FRESH_INSTALL", "execute"), ("RESTART_SAME_RELEASE", "start")):
+            plan = {"decision": mode, "operation": operation, "appState": "exited"}
+            with mock.patch.object(deploy, "command") as command, mock.patch.object(
+                    deploy, "_postcheck", side_effect=deploy.Blocked("G7_DEPLOY_POSTCHECK_FAILED")):
+                with self.assertRaises(deploy.Blocked) as failure:
+                    deploy.apply(self.env, None, self.context, plan)
+                self.assertEqual(failure.exception.effects["appStart"], "REQUESTED_RECHECK_REQUIRED")
+                self.assertEqual(command.call_count, 1)
+                self.assertNotIn("stop", command.call_args.args[0])
+
     def test_wrong_mode_cannot_start(self):
         view = {"decision": "FRESH_INSTALL", "appState": "absent"}
         with self.assertRaises(deploy.Blocked):

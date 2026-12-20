@@ -77,7 +77,7 @@ python3 src/scripts/g7-deploy.py .env status --json
 
 ### 실패와 복원
 
-계획 변경은 기존 승인을 폐기한다. 정지 응답 유실·부분 실패는 실제 상태를 재조회하고 자동 재시도하지 않는다. HOLD에서 lock이나 journal을 지우지 않는다. 원본을 보존하고 승인된 #283 절차로 새 볼륨을 검증한다. #209 백업을 선택한 경우에 한해 모든 Writer가 정지하고 별도 복원 승인이 있는 상태에서 다음을 사용한다.
+계획 변경은 기존 승인을 폐기한다. `observedEffects`에서 App 중지 요청·관측, 시작 요청, 복원 볼륨 생성 및 이관 요청 여부를 확인한다. 시작에 실패해도 교체된 서비스를 임의로 정지하지 않는다. App 실행 가능성을 전제로 접근을 통제하고 정확한 컨테이너를 재확인한다. 잘못된 백업은 App 정지 및 격리 볼륨 생성 이후에 엔진에서 거부될 수도 있다. 정지 응답 유실·부분 실패는 실제 상태를 재조회하고 자동 재시도하지 않는다. HOLD에서 lock이나 journal을 지우지 않는다. 원본을 보존하고 승인된 #283 절차로 새 볼륨을 검증한다. #209 백업을 선택한 경우에 한해 모든 Writer가 정지하고 별도 복원 승인이 있는 상태에서 다음을 사용한다.
 
 ```bash
 python3 src/scripts/g7-upgrade.py .env restore --backup "$BACKUP_UUID" --restore-volume "$NEW_UNUSED_VOLUME"
@@ -95,6 +95,7 @@ python3 src/scripts/g7-upgrade.py .env restore --backup "$BACKUP_UUID" --restore
 | RUNNING | 실제 컨테이너 실행 중, App/Worker 별개. 이관 전 운영자 중지와 재조회 |
 | STALE_STOPPED | 검증된 이전 릴리스의 정지 Worker. 새 target이 검증되기 전 시작 금지 |
 | CONFIG_MISMATCH / BLOCKED / WRITER_RUNNING | 변경 중지, 식별/권한/마운트/이미지/replica/출고 기록 대조, 재계획 |
+| G7_DEPLOY_STALE_ATTACHMENT | 다음 이관 시 두 버전 이상 뒤처질 정지 App·Migrator·Worker가 남아 있다. 현재 설치 기준으로 돌아가 인벤토리와 복구점을 보존하고 별도 승인된 교체 또는 격리 복원으로 정리한 후 다시 계획한다. |
 | RESTORE_REQUIRED | HOLD 유지, 새 볼륨 격리 복원 |
 | NOT_VERIFIED | Health/tick/업무 상태가 확인되지 않음. 운영 장애 확정 금지 |
 
