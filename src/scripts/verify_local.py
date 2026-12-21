@@ -144,12 +144,18 @@ class Impact(NamedTuple):
     unit: bool
 
 
+def offline_path(path: str) -> bool:
+    return bool(re.fullmatch(r"src/scripts/(?:(?:test_)?offline_[a-z0-9_]+|verify_local_offline|g7-(?:upgrade|deploy))\.py", path))
+
+
 def classify_path(path: str) -> Impact:
     if path.endswith(".md"):
         return Impact(frozenset(), False, False, False)
     risks = set()
     if is_verifier(path) or WORKFLOW_CONFIG.fullmatch(path) or WORKFLOW_CODE.fullmatch(path):
         risks.add("deploy")
+    if offline_path(path):
+        risks.update(("deploy", "oci", "worker", "recovery"))
     if path in EXACT_RISKS:
         risks.add(EXACT_RISKS[path])
     if path.startswith(("src/", ".github/")) or path in (".dockerignore", ".gitignore"):
@@ -199,7 +205,8 @@ def manifest(profile: str, risks: list[str], paths: list[str], fixture: str | No
         item = command(argv, cwd, True, why, timeout)
         item["id"] = id
         items.append(item)
-    cli_changed = any(map(is_verifier, paths))
+    offline = any(map(offline_path, paths))
+    cli_changed = offline or any(map(is_verifier, paths))
     workflow_changed = cli_changed or any(
         is_agent_instruction(path) or path.startswith((".codex/", "src/scripts/workflow_"))
         or path == "src/tests/test_workflow_284.py" for path in paths)
@@ -248,11 +255,14 @@ def manifest(profile: str, risks: list[str], paths: list[str], fixture: str | No
         if workflow_changed:
             add("workflow-contract", ["python3", "-m", "unittest", "tests/test_workflow_284.py"],
                 "workflow routing, context and evidence contract", timeout=300)
-        if profile == "release" or any("release_local" in p for p in paths):
+        if offline or profile == "release" or any("release_local" in p for p in paths):
             add("release-local-contract", ["npm", "run", "test:release-local"],
                 "local three-role release and registry journal contract", timeout=300)
         if "recovery" in risks or profile == "release":
             add("recovery-contract", ["npm", "run", "test:recovery-local"], "authenticated archive and local recovery contract", timeout=300)
+        if offline:
+            add("offline-bundle-contract", ["python3", "scripts/test_offline_bundle.py"],
+                "offline graph, approval, archive and partial effects", timeout=300)
         add("build", ["npm", "run", "build"], "production build", timeout=1800)
         if "auth" in risks or "db" in risks:
             argv = ["npx", "playwright", "test", "--config", "playwright.g7-runtime.config.ts", "--reporter=line"]
@@ -284,7 +294,10 @@ def manifest(profile: str, risks: list[str], paths: list[str], fixture: str | No
             add("g7-upgrade-policy", ["python3", "scripts/test_g7_upgrade.py"], "existing G7 upgrade regression", timeout=300)
             add("oci-negative", ["python3", "tests/oci/test_verified_negative.py"], "existing OCI negative regression", timeout=300)
             add("docker-roles", ["python3", "scripts/verify_local_docker.py", "--mode", "release" if profile == "release" else "worktree"], "actual disposable three-role build, runtime and migration", timeout=3600)
-        if any(p in {"src/scripts/g7-deploy.py", "src/scripts/g7-upgrade.py", "src/docker-compose.yml",
+        if offline:
+            add("offline-bundle-docker", ["python3", "scripts/verify_local_offline.py"],
+                "isolated disconnected daemon, import and G7 plan after docker-roles", timeout=3600)
+        if offline or any(p in {"src/docker-compose.yml",
                      "src/scripts/test_g7_deploy.py", "src/scripts/test_g7_upgrade.py",
                      "src/scripts/verify_local_g7.py"} for p in paths):
             add("g7-compose", ["python3", "scripts/verify_local_g7.py"],
@@ -322,9 +335,9 @@ def manifest(profile: str, risks: list[str], paths: list[str], fixture: str | No
         elif argv[0] == "npx" and (not shutil.which("npx") or not shutil.which(argv[1], path=str(SRC / "node_modules/.bin"))):
             item["missing"] = "npx and installed local " + argv[1]
         elif (item["argv"][1:2] == ["scripts/verify_local_docker.py"] or
-              item["id"] in ("g7-compose", "scene-worker-oci", "scene-http-oci-viewer")) and not shutil.which("docker"):
+              item["id"] in ("offline-bundle-docker", "g7-compose", "scene-worker-oci", "scene-http-oci-viewer")) and not shutil.which("docker"):
             item["missing"] = "docker"
-        elif item["id"] in ("docker-roles", "g7-compose", "scene-worker-oci", "scene-http-oci-viewer"):
+        elif item["id"] in ("docker-roles", "offline-bundle-docker", "g7-compose", "scene-worker-oci", "scene-http-oci-viewer"):
             try:
                 daemon = subprocess.run(["docker", "info", "--format", "{{.ServerVersion}}"],
                                         cwd=ROOT, capture_output=True, timeout=5)
@@ -640,6 +653,12 @@ def run_case(item: dict, run_id: str, secrets: list[str], fingerprint: str) -> d
             result["status"] = "PASS" if p.returncode == 0 else "FAIL"
             result["reason"] = "exit 0" if p.returncode == 0 else "exit " + str(p.returncode)
             output = stdout + "\n[stderr]\n" + stderr
+            if item["id"] in {"offline-bundle-contract", "workflow-contract", "cli-contract",
+                              "g7-policy", "g7-upgrade-policy", "release-local-contract"} and p.returncode == 0:
+                if not re.search(r"(?m)^Ran [1-9][0-9]* tests? in ", output) or re.search(r"skipped=[1-9]", output):
+                    result.update(status="FAIL", reason="missing or skipped unittest execution")
+            if item["id"] == "offline-bundle-docker" and p.returncode == 0 and "TC288 RECEIVER PASS" not in stdout:
+                result.update(status="FAIL", reason="missing receiver completion")
             if report and p.returncode == 0:
                 try:
                     safe_target(report)

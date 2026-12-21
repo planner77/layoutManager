@@ -4458,3 +4458,85 @@ WSL2 내부의 8300 상태 응답을 Windows 접근 가능 근거로 사용했�
 ## LM288-SELECT-01 · 신규 오프라인 도구 경로의 시험 누락 가능성 · 2026-12-21
 
 기준 879dd247의 #286 선택기에 아직 구현하지 않은 `src/scripts/offline_bundle.py` 한 경로만 대입했다. 자동 위험이 비어 high-risk를 지정해도 일반 검사 6개만 필수로 선택됐다. 기존 배포 장애나 제품 시험 실패는 아니다. [재현 결과](IssueEvidence/288.md). 원인은 신규 경로가 기존 정확 경로 및 deploy 정규식에 해당하지 않고 g7-compose의 별도 대상에도 없기 때문이다. [TC-288-11](Issue288Verification.md)에서 단독 경로 분류, 필수 명령과 실제 실행을 검증한다. 구현·수정 SHA·재시험은 대기 중이다.
+
+### LM288-SELECT-01 · c49af179 구현 전 재현
+
+신규 회귀 추가 직후 src에서 python3 -m unittest tests/test_verify_local.py tests/test_workflow_284.py 실행, 42개 중 하위 실패 10건(data/red). 단독 입력에서 자동 위험·필수 검사·R3·Task Context 누락을 확인했다. offline_path 공유 판정과 고정 명령, Docker 선행 검사, 삭제·양방향 rename 시험으로 보완했다.
+
+- LM288-SELECT-01 재시험 중 rename 목적 폴더 누락(data/green), #282 fixture의 구 위험 집합 거부(data/rl). 기존 폴더 사용과 확대된 위험 집합 적용 후 data/green2 42/42, data/rl2 35/35 통과.
+- LM288-DAEMON-01 합성 receiver 준비 시 ldd 탭 누락으로 loader 부재, 수정 중 개행과 docker-init 위치 오류(data/probelog, probelog2). 절대 경로 토큰만 수집하도록 변경. data/probelog3 무망 overlay2에서 무태그 ID와 버전 tag 지정 후 ID 동일. 실제 세 역할과 G7은 별도 시험한다.
+
+### LM288-HOST-01 · 합성 시험 및 수신 환경
+
+- 초기 G7 mock에 target 필드가 없어 data/g7 오류 4건. 실제 오프라인 대상에서만 chain 검사를 적용하고 기존 정책 19 + 14 통과(data/g7, g72). 온라인 이전 Worker pin이 빠진 전환 fixture(data/t6)도 보완해 data/t7 12건 통과.
+- 격리 디렉터리 누락, 공간 부족 fixture의 역할 누락(data/t1), 빈 시험 검사에서 저장소 바깥 로그 경로(data/t3)를 수정했다. 077 음성 권한은 chmod로 명시하고 data/t2 8건, data/t5 78건 통과. 이후 변조 시험을 추가했다.
+- LM288-DAEMON-01 계속. 임시 저장소의 시험 전용 작성자 누락(data/off1), shutil import와 exec 옵션 위치, 수신 승인본의 소유권·권한, 무순서 Docker 목록 비교(data/tiny1~4)를 수정했다. 파일만 있는 최소 이미지는 계획까지 동작하고 서비스 실행은 불가(data/tiny5). 실제 이미지로 재시험했다. 첫 G7 초기 설정 실패(data/off2)는 합성 서버 origin을 실제 루프백 요청과 맞춰 보완했다. 실행별 최종 결과는 [실제 증거](IssueEvidence/288.md) 참조.
+- LM288-REMOTE-01 지정 URL 확인 후 직접 API 인증에서 401(data/readback). 기존 로컬 GitHub CLI 인증으로 저장소와 Actions 비활성, main 및 v* 보호를 재확인했다(data/gates). 보호 변경이나 예외 적용 없음.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `affected-integration` · `NOT RUN` · code `None` · module `affected-integration` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `worker-release-contract` · `NOT RUN` · code `None` · module `worker-release-contract` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `cli-contract` · `NOT RUN` · code `None` · module `cli-contract` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `workflow-contract` · `NOT RUN` · code `None` · module `workflow-contract` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `release-local-contract` · `NOT RUN` · code `None` · module `release-local-contract` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `recovery-contract` · `NOT RUN` · code `None` · module `recovery-contract` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `offline-bundle-contract` · `NOT RUN` · code `None` · module `offline-bundle-contract` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `build` · `NOT RUN` · code `None` · module `build` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `g7-browser` · `NOT RUN` · code `None` · module `g7-browser` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `master-migration-browser` · `NOT RUN` · code `None` · module `master-migration-browser` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `scene-browser` · `NOT RUN` · code `None` · module `scene-browser` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `affected-browser` · `NOT RUN` · code `None` · module `affected-browser` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `app-smoke` · `NOT RUN` · code `None` · module `app-smoke` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `g7-policy` · `NOT RUN` · code `None` · module `g7-policy` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `g7-upgrade-policy` · `NOT RUN` · code `None` · module `g7-upgrade-policy` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `oci-negative` · `NOT RUN` · code `None` · module `oci-negative` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `docker-roles` · `NOT RUN` · code `None` · module `docker-roles` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `offline-bundle-docker` · `NOT RUN` · code `None` · module `offline-bundle-docker` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `g7-compose` · `NOT RUN` · code `None` · module `g7-compose` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `recovery-docker` · `NOT RUN` · code `None` · module `recovery-docker` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `scene-worker-integration` · `NOT RUN` · code `None` · module `scene-worker-integration` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `scene-worker-oci` · `NOT RUN` · code `None` · module `scene-worker-oci` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `scene-http-oci-viewer` · `NOT RUN` · code `None` · module `scene-http-oci-viewer` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `planning-or-evidence` · `NOT RUN` · code `None` · module `planning-or-evidence` · cause UNKNOWN · fix pending fingerprint `UNAVAILABLE` · retest pending.
+
+- Issue #288 · [evidence](IssueEvidence/288.md) · run `issue-288-20261221T030358-d8a269100b0b` · `SOURCE_DRIFT` · FAIL · cause source identity or change scope changed during verification · fix pending · retest required.
+
+### LM288-QA-01 · 최초 동결 검토와 재작업
+
+- issue-288-20261221T030358-d8a269100b0b은 독립 QA에서 승인 근거·공간 부족 시 관측·저널 게시·실행 신원·복원 실증 누락을 발견해 root가 중단했다. PASS 4건 포함 전부 인수 제외. 자동 기록의 KeyboardInterrupt와 NOT RUN 원인이다.
+- data/quicklog의 초기 설정은 합성 loopback origin을 일치시켰다. 호환 이관 뒤 pull 감지 오탐은 data/logdiag에서 daemon 경로 등록과 실제 요청을 구분해 보완했다. data/probeoverride에서 Compose ID 입력을 확인했다.
+- plan 및 PUT 의도 검사, renameat2, 차단 시 읽기 전용 관측, ID 고정, 직접 plan과 무망 복원, 경계·CLI 시험을 보완했다. 077 집중 계약 data/t9 14/14. [재검증](IssueEvidence/288.md)에서 동일 최초 base의 전체 재시험과 독립 QA를 확인한다.
+
+### LM288-SELECT-01 · LM288-DAEMON-01 · LM288-HOST-01 · LM288-QA-01 재시험
+
+[issue-288-20261221T031312-ce1026dc9106](IssueEvidence/288.md) · 수정 지문 `e63967b36fc3a8a85dad62e4ceffde72415b1f02a18360691a492e1667195d8e`. 최초 중단 실행 issue-288-20261221T030358-d8a269100b0b의 미실행 전체를 포함해 같은 base에서 새로 실행했다. 필수 27 PASS, FAIL·SKIP·NOT RUN 각 0, stale=false. cli/workflow/release-local, offline-bundle-contract/docker, G7, 복원 및 Worker 경로를 실제 로그와 대조했다. 기존 오류·중단 기록은 보존한다. LM288-REMOTE-01은 로컬 CLI의 기존 인증으로 별도 확인하며 저장된 인증값을 수정하지 않는다.
+
+### LM288-QA-02 · #282 인증 경계와 독립 helper의 빈 설치
+
+두 번째 동결 실행 issue-288-20261221T031312-ce1026dc9106은 27/27 통과했으나 독립 검토에서 당시 정상 appRead=AUTH_BOUNDARY 거절과 설치 이력이 없는 독립 plan 분기 누락을 발견했다. data/red2에서 인증 경계 거절 및 새 분기 계약의 미구현을 확인했다. 실제 보존 0.64.5는 appRead=PASS다. #282의 허용값과 실패값, 비공개 패키지와 당시 baseline, 호환 결과를 검사한다. 기존 빈 db·cad에 대한 별도 읽기 전용 엔진 계획을 허용하고 실행 경로의 인수 금지를 유지한다. #286 Scene 삭제·rename도 동시 검사한다. 최종 재시험은 [#288](IssueEvidence/288.md)에 누적한다.
+
+### LM288-QA-02 및 이전 #288 실패 최종 재시험
+
+수정 지문 `f7cd35566720b45325b4bfd126c7fa56113bd15c5bd2036cd77e858bce3e625f` · [issue-288-20261221T034721-783fe167f97f](IssueEvidence/288.md). 077에서 계약 16/16(data/t12), 별도 빈 디렉터리 plan 진단(data/blanklog) 후 022 전체 재실행. 인증 경계·실패값, 기존 Scene 경로, 독립 엔진의 빈 db·cad FRESH_INSTALL, 미상 writer와 복구 회귀를 포함해 필수 27/27 PASS. FAIL·SKIP·NOT RUN 각 0, stale=false. LM288-SELECT-01·DAEMON-01·HOST-01·QA-01의 앞선 실행은 이력으로 남기며 이번 인수에는 최종 실행만 사용한다. LM288-REMOTE-01은 지정 원격을 다시 fetch하고 기존 GitHub CLI 인증으로 Actions 비활성, main과 v* 보호를 확인했다.

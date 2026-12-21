@@ -8,6 +8,7 @@ images may be used. Runtime images are never pulled or published by this tool.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import secrets
@@ -138,11 +139,17 @@ def configuration(compose, config, runner):
     return declared, active, enabled, mismatch
 
 
-def installations(volume, image, runner):
+def installations(volume, image, runner, *, allow_empty_dirs=False):
     # G7 private files only. Do not emit their contents or follow symlinks.
-    script = """
+    # Only a direct read-only engine plan can inspect pre-created empty db/cad
+    # directories. The engine also checks real paths, uid and mode. Never adopt them.
+    script = "const allowEmptyDirs=" + json.dumps(allow_empty_dirs) + """;
 const fs=require('node:fs');
-if(!fs.readdirSync('/data').length)process.stdout.write('{}');
+const entries=fs.readdirSync('/data');
+if(!entries.length || (allowEmptyDirs && entries.length===2 && ['cad','db'].every(name=>{
+ const dir='/data/'+name;
+ return entries.includes(name) && fs.lstatSync(dir).isDirectory() && !fs.readdirSync(dir).length;
+})))process.stdout.write('{}');
 else {
  const root='/data/db/';
  if(!fs.lstatSync(root.slice(0,-1)).isDirectory())throw Error();
@@ -200,7 +207,20 @@ def pinned(ref, pin, repo, inspect):
     return image["Id"]
 
 
-def release(identity, worker_ref, repo, pins, inspect):
+def offline_mode():
+    return "LM_OFFLINE_STATE" in os.environ or "LM_OFFLINE_PINS" in os.environ
+
+
+def check_offline_host():
+    if offline_mode():
+        try:
+            from offline_bundle import daemon
+            daemon()
+        except Exception:
+            raise Blocked("G7_DEPLOY_OFFLINE_HOST") from None
+
+
+def release(identity, worker_ref, repo, pins, inspect, *, current=False):
     app, migrate = identity["appImage"], identity["migratorImage"]
     source = identity["sourceCommit"]
     if not source and re.fullmatch(r"0\.(5[6-9]|60)\.\d+", identity["version"]):
@@ -208,6 +228,32 @@ def release(identity, worker_ref, repo, pins, inspect):
     inspect_pair(app, migrate, source, inspect)
     version = inspect(app)["Config"]["Labels"]["org.opencontainers.image.version"]
     require(version == identity.get("version", version), "INSTALL_MISMATCH")
+    if offline_mode():
+        try:
+            from offline_bundle import g7, actual
+            proof = g7(version, current)
+        except Exception:
+            raise Blocked("G7_DEPLOY_OFFLINE_PROOF") from None
+        if proof:
+            approval, stamp = proof
+            roles = approval["roles"]
+            require(source == approval["sourceCommit"] and app == roles["app"]["ref"]
+                    and migrate == roles["migrator"]["ref"] and
+                    (not worker_ref or worker_ref == roles[WORKER]["ref"]), "OFFLINE_IDENTITY")
+            ids = {}
+            for service, role in ROLES.items():
+                row = roles[role]
+                require(not pins.get(service) or pins[service] == repo + "@" + row["topDigest"],
+                        "OFFLINE_PIN")
+                try:
+                    actual(row, inspect(row["ref"]))
+                except Exception:
+                    raise Blocked("G7_DEPLOY_OFFLINE_IMAGE") from None
+                ids[service] = row["imageId"]
+            require(len(set(ids.values())) == 3, "IMAGE_MISMATCH")
+            return dict(version=version, source=source, ids=ids, app=app, migrate=migrate,
+                        worker=roles[WORKER]["ref"], offline=stamp,
+                        chains=approval["compatibility"]["registryChain"])
     ids = {s: pinned(ref, ref if "@" in ref else pins.get(s, ""), repo, inspect)
            for s, ref in (("app", app), ("migrate", migrate))}
     if worker_ref:
@@ -287,7 +333,7 @@ def container_list(compose, declared, volume, runner):
     return result
 
 
-def observe(compose, config, volume, runner):
+def observe(compose, config, volume, runner, *, allow_empty_dirs=False):
     declared, active, enabled, mismatch = configuration(compose, config, runner)
     services = declared["services"]
     pins = declared.get("x-g7-approved", {})
@@ -296,14 +342,15 @@ def observe(compose, config, volume, runner):
     inspect = image_reader(runner)
     target = release(dict(appImage=services["app"]["image"], migratorImage=services["migrate"]["image"],
                           sourceCommit=env["G7_RELEASE_SOURCE_COMMIT"]),
-                     services[WORKER]["image"] if enabled and active else None, repo,
-                     pins.get("target", {}), inspect)
+                     services[WORKER]["image"] if offline_mode() or (enabled and active) else None, repo,
+                     pins.get("target", {}), inspect, current=True)
     name = declared["volumes"][services["migrate"]["volumes"][0]["source"]]["name"]
     if volume is not None:
         require(volume["Name"] == name and volume["Driver"] == "local" and not volume.get("Options"),
                 "VOLUME_MISMATCH")
     containers = container_list(compose, declared, name, runner)
-    installed, previous = installations(name, target["ids"]["migrate"], runner) if volume else (None, None)
+    installed, previous = installations(name, target["ids"]["migrate"], runner,
+                                         allow_empty_dirs=allow_empty_dirs) if volume else (None, None)
     require(installed or not containers, "VOLUME_OCCUPIED")
     releases = {target["version"]: target}
     worker = containers.get(WORKER)
@@ -314,7 +361,7 @@ def observe(compose, config, volume, runner):
         if worker_version == target["version"] and not target["worker"]:
             target = releases[worker_version] = release(
                 dict(appImage=target["app"], migratorImage=target["migrate"], sourceCommit=target["source"]),
-                services[WORKER]["image"], repo, pins.get("target", {}), inspect)
+                services[WORKER]["image"], repo, pins.get("target", {}), inspect, current=True)
     if installed:
         if installed["version"] == target["version"]:
             require(installed["appImage"] == target["app"] and installed["migratorImage"] == target["migrate"]
@@ -456,6 +503,20 @@ def safe_diagnostic(value):
     return safe
 
 
+def check_offline_plan(plan, before):
+    require(plan and plan.get("to") == before["targetVersion"], "OFFLINE_CHAIN")
+    if before["installed"] is None:
+        require(plan.get("state") == "FRESH_INSTALL" and plan.get("from") == ""
+                and plan.get("planId") == "" and plan.get("steps") == []
+                and plan.get("requiresApproval") is False, "OFFLINE_CHAIN")
+        return
+    target = before["releases"][before["targetVersion"]]
+    source = before["installed"]["version"]
+    require(plan.get("from") == source and source in target["chains"]
+            and plan.get("steps") == target["chains"][source]
+            and re.fullmatch(r"[a-f0-9]{64}", plan.get("planId", "")), "OFFLINE_CHAIN")
+
+
 def main(args=None, effects=None):
     if effects is None:
         effects = {}
@@ -476,6 +537,7 @@ def main(args=None, effects=None):
     if options.action == "restore" and (not re.fullmatch(r"[a-f0-9-]{36}", options.backup or "")
             or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}", options.restore_volume or "")):
         raise Blocked("G7_UPGRADE_RESTORE_TARGET_REQUIRED")
+    check_offline_host()
     project = Path(__file__).resolve().parents[2]
     compose = ["docker", "compose", "--env-file", str(options.env_file.resolve()),
                "-f", str(project / "src/docker-compose.yml")]
@@ -505,12 +567,15 @@ def main(args=None, effects=None):
         actual = json.loads(run(compose + ["config", "--format", "json"]).stdout)
         require(actual == config, "STALE_PLAN")
         volume = json.loads(run(["docker", "volume", "inspect", source_volume]).stdout)[0]
-        observation = observe(compose, actual, volume, run)
+        if offline_mode() and options.action == "plan":
+            observation = observe(compose, actual, volume, run, allow_empty_dirs=True)
+        else:
+            observation = observe(compose, actual, volume, run)
         require(observation["target"]["ids"]["app"] == app_id and
                 observation["target"]["ids"]["migrate"] == migrator_id, "IMAGE_CHANGED")
-        if observation["view"]["writerState"] == "WRITER_RUNNING":
+        if mutating and observation["view"]["writerState"] == "WRITER_RUNNING":
             raise Blocked("G7_DEPLOY_WRITER_RUNNING")
-        require(not observation["blocked"], "CONFIG_MISMATCH")
+        require(not mutating or not observation["blocked"], "CONFIG_MISMATCH")
         return observation["stamp"]
 
     # Always verify the source before a Docker mount. Never create it on a typo.
@@ -523,8 +588,12 @@ def main(args=None, effects=None):
                 raise Blocked("G7_UPGRADE_RESTORE_TARGET_NOT_EMPTY")
         before = snapshot()
         require(before["installed"], "VOLUME_OCCUPIED")
+        if offline_mode() and options.action != "restore":
+            require(options.expected_inventory and options.expected_engine, "OFFLINE_PLAN_REQUIRED")
         if options.expected_inventory:
             require(fingerprint(before) == options.expected_inventory, "STALE_PLAN")
+    elif offline_mode():
+        before = snapshot()
     else:
         run(["docker", "volume", "inspect", source_volume])
     command = ["docker", "run", "--rm", "--network", "none", "--pull", "never",
@@ -546,6 +615,9 @@ def main(args=None, effects=None):
             require(plan and plan["from"] == before["installed"]["version"]
                     and plan["to"] == before["targetVersion"]
                     and re.fullmatch(r"[a-f0-9]{64}", plan["planId"]), "UPGRADE_CHAIN_INVALID")
+            if offline_mode():
+                require(plan["steps"] == before["releases"][plan["to"]]["chains"].get(plan["from"]),
+                        "OFFLINE_CHAIN")
             if options.expected_engine:
                 require(options.expected_engine == plan["planId"], "STALE_PLAN")
             if (options.action == "apply" and options.approve_plan != plan["planId"] or
@@ -601,8 +673,13 @@ def main(args=None, effects=None):
         # before launching the immutable migrator, including non-Compose writers.
         if run(["docker", "ps", "--quiet", "--filter", "volume=" + source_volume]).stdout.strip():
             raise Blocked("G7_UPGRADE_WRITER_NOT_STOPPED")
+        if offline_mode():
+            require(snapshot() == after, "STALE_PLAN")
         effects["maintenance"] = "REQUESTED_RECHECK_REQUIRED"
     result = run(command, allow_failure=True)
+    if options.action == "plan" and offline_mode() and result.returncode == 0:
+        plan = safe_diagnostic(json.loads(result.stdout))
+        check_offline_plan(plan, before)
     if mutating and result.returncode == 0:
         final = snapshot()
         require(all(final[k] == after[k] for k in ("inventory", "config", "env", "volume", "targetVersion")),

@@ -2,7 +2,7 @@
 
 이 PC의 Windows 브라우저에서 [도면 목록](http://localhost:18300/) 또는 [로그인](http://localhost:18300/g7-runtime)을 여세요. 소스·정식 이미지·GHCR App `latest` 및 마지막 로컬 전환 버전은 0.64.5입니다. [운영 상태 조회와 복구](out/Operation.md), [출고·전환 기록](out/IssueEvidence/287.md)을 확인하세요.
 
-폐쇄망 반입을 준비할 때는 [준비물과 호환성 표](out/Issue288Operator.md)를 확인하세요. #288은 설계 단계이며 현재 0.64.5 운영 명령은 [#287 안내](out/Issue287Operator.md)를 사용하세요.
+폐쇄망 반입을 준비할 때는 [준비물과 호환성 표](out/Issue288Operator.md)를 확인하세요. 호스트 도구에서 `python3 src/scripts/offline_bundle.py --help`로 개발망 생성, 파일 검사, 대상 점검, 반입 및 재조회를 구분합니다. 이미 운영 중인 0.64.5의 온라인 명령은 [#287 안내](out/Issue287Operator.md)를 사용하세요.
 
 공장·설비 DXF/DWG 도면을 등록하고 Location별로 검색·버전 관리하는 내부 웹 뷰어입니다. DXF는 dxf-viewer와 three-dxf-viewer를 지원합니다. DWG는 libredwg-web으로 지원 범위의 엔티티를 표시합니다. Viewer·지원 형식·권한의 구체 경계는 [요구사항](out/Requirements.md)과 [구조](out/Architecture.md)를 확인하세요.
 

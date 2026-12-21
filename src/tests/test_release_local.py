@@ -434,7 +434,7 @@ class ReleaseSelectedTests(unittest.TestCase):
                                 'src/features/cad-viewer/viewer.tsx', 'src/scripts/g7-deploy.py']}
             state = {'commit': source['head'], 'tree': source['tree'], 'verifyBase': source['base']}
             environment = {'node': 'v22.14.0', 'docker_server': '29.8.0'}
-            metadata = {'profile': 'release', 'source': source, 'risks': ['auth', 'db', 'deploy', 'scene'],
+            metadata = {'profile': 'release', 'source': source, 'risks': ['auth', 'db', 'deploy', 'oci', 'recovery', 'scene', 'worker'],
                         'synthetic_auth_clock': 'native', 'selected_tests': selections,
                         'environment': environment}
             with mock.patch.object(release, 'ROOT', root), \

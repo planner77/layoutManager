@@ -43,6 +43,30 @@ class VerifyLocalContract(unittest.TestCase):
         return subprocess.run([sys.executable, str(CLI), *args, "--root", str(root)],
                               cwd=root, capture_output=True, text=True, env=env)
 
+    def test_288_empty_suite(self):
+        with tempfile.TemporaryDirectory() as td, patch.object(VERIFY, "ROOT", Path(td)), patch.object(VERIFY, "LOGS", Path(td)):
+            (Path(td) / "src").mkdir()
+            for case in ("offline-bundle-contract", "offline-bundle-docker"):
+                item = VERIFY.command([sys.executable, "-c", "print('Ran 0 tests in 0.001s')"])
+                item.update(id=case)
+                self.assertEqual(VERIFY.run_case(item,case,[],"a"*64)["status"], "FAIL")
+
+    def test_288_selection(self):
+        for name in ("offline_bundle", "offline_oci", "offline_fixture", "offline_evidence", "test_offline_bundle", "verify_local_offline",
+                     "g7-deploy", "g7-upgrade"):
+            path = f"src/scripts/{name}.py"
+            with self.subTest(path=path):
+                risks, _ = VERIFY.infer_risks([path], [], "high-risk")
+                self.assertTrue({"deploy", "oci", "worker", "recovery"} <= set(risks))
+                for profile in ("docs", "standard"):
+                    with self.assertRaises(ValueError):
+                        VERIFY.infer_risks([path], [], profile)
+                ids = [x["id"] for x in VERIFY.manifest("high-risk", risks, [path]) if x["required"]]
+                self.assertTrue({"offline-bundle-contract", "offline-bundle-docker", "cli-contract",
+                                 "workflow-contract", "release-local-contract", "worker-release-contract",
+                                 "recovery-docker", "g7-compose"} <= set(ids))
+                self.assertLess(ids.index("docker-roles"), ids.index("offline-bundle-docker"))
+
     def test_286_single_path_required_manifest(self):
         base = {"preflight", "prisma-generate", "typecheck", "lint", "build", "app-smoke"}
         common = {"g7-policy", "g7-upgrade-policy", "oci-negative", "docker-roles"}
@@ -62,7 +86,7 @@ class VerifyLocalContract(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 risks, _ = VERIFY.infer_risks([path], [], "high-risk")
-                self.assertEqual(risks, [risk])
+                self.assertEqual(risks, ["deploy", "oci", "recovery", "worker"] if path.endswith(("g7-deploy.py", "g7-upgrade.py")) else [risk])
                 for profile in ("standard", "docs"):
                     with self.assertRaises(ValueError):
                         VERIFY.infer_risks([path], [], profile)
@@ -72,7 +96,11 @@ class VerifyLocalContract(unittest.TestCase):
                 cases = {c["id"]: c for c in plan if c["required"]}
                 expected = base | common | (scene if risk == "scene" else {"affected-browser"})
                 if path.endswith(("g7-deploy.py", "g7-upgrade.py")):
-                    expected.add("g7-compose")
+                    expected.update({"g7-compose", "offline-bundle-contract", "offline-bundle-docker",
+                                     "cli-contract", "workflow-contract", "release-local-contract",
+                                     "worker-release-contract", "recovery-contract", "recovery-docker",
+                                     "scene-browser", "scene-worker-integration", "scene-worker-oci",
+                                     "scene-http-oci-viewer"})
                 if ui:
                     expected.add("selected-browser")
                 if path.endswith("vitest.config.ts"):
@@ -115,7 +143,7 @@ class VerifyLocalContract(unittest.TestCase):
                                             "out/scene-plan.md"], [], "standard")[0], [])
         paths = ["src/features/cad-viewer/viewer.tsx", "src/scripts/g7-upgrade.py"]
         risks, _ = VERIFY.infer_risks(paths, ["worker", "auth", "auth"], "high-risk")
-        self.assertEqual(risks, ["auth", "deploy", "scene", "worker"])
+        self.assertEqual(risks, ["auth", "deploy", "oci", "recovery", "scene", "worker"])
         plan = VERIFY.manifest("high-risk", risks, paths)
         ids = [c["id"] for c in plan]
         self.assertEqual(len(ids), len(set(ids)))
@@ -136,10 +164,12 @@ class VerifyLocalContract(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(rel)
 
-        outgoing, incoming = "src/domain/scene-old.ts", "src/scripts/g7-deploy.py"
-        old, new = "src/scripts/plain.py", "src/domain/plain.ts"
-        deleted, edited = "src/viewers/core/source.ts", "src/features/master/view.tsx"
-        for path in (outgoing, old, deleted, edited):
+        outgoing, incoming = "src/scripts/offline_bundle.py", "src/scripts/offline_oci.py"
+        old, new = "src/scripts/plain.py", "src/scripts/plain-renamed.py"
+        deleted, edited = "src/scripts/verify_local_offline.py", "src/features/master/view.tsx"
+        scene_out, scene_deleted = "src/domain/scene-old.ts", "src/viewers/core/source.ts"
+        scene_dest = "src/domain/plain.ts"
+        for path in (outgoing, old, deleted, edited, scene_out, scene_deleted):
             write(path)
         git("add", ".")
         git("commit", "-qm", "known paths")
@@ -147,6 +177,8 @@ class VerifyLocalContract(unittest.TestCase):
         write("out/Guide.md")
         git("add", "out/Guide.md")
         git("commit", "-qm", "committed change")
+        git("mv", scene_out, scene_dest)
+        (root / scene_deleted).unlink()
         git("mv", outgoing, new)
         git("mv", old, incoming)
         (root / deleted).unlink()
@@ -159,8 +191,9 @@ class VerifyLocalContract(unittest.TestCase):
             with self.assertRaises(ValueError):
                 VERIFY.source_state("not-a-sha")
         self.assertEqual(set(paths), {outgoing, incoming, old, new, deleted, edited, "out/Guide.md",
+                                     scene_out, scene_dest, scene_deleted,
                                      "src/server/auth.ts", "src/generated/AGENTS.md"})
-        self.assertEqual(VERIFY.infer_risks(paths, [], "high-risk")[0], ["auth", "deploy", "scene"])
+        self.assertEqual(VERIFY.infer_risks(paths, [], "high-risk")[0], ["auth", "deploy", "oci", "recovery", "scene", "worker"])
 
     def test_286_vitest_config_requires_real_runner_without_explicit_selection(self):
         plan = VERIFY.manifest("high-risk", ["deploy"], ["src/vitest.config.ts"])

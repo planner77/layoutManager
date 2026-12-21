@@ -78,6 +78,9 @@ class ContextAndRouting(unittest.TestCase):
                            ("src/features/cad-viewer/viewer.tsx", "R2"),
                            ("src/features/cad-list/scene-build-status.tsx", "R2"),
                            ("src/domain/scene-payload.ts", "R2"),
+                           ("src/scripts/offline_bundle.py", "R3"), ("src/scripts/offline_oci.py", "R3"),
+                           ("src/scripts/offline_fixture.py", "R3"), ("src/scripts/offline_evidence.py", "R3"),
+                           ("src/scripts/test_offline_bundle.py", "R3"), ("src/scripts/verify_local_offline.py", "R3"),
                            ("src/scripts/g7-deploy.py", "R3"), ("src/scripts/g7-upgrade.py", "R3"),
                            ("src/viewers/core/source.ts", "R2"), ("src/server/scene/x.ts", "R2"),
                            ("src/features/master/display.tsx", "R1"), ("out/scene-note.md", "R0")):
@@ -152,7 +155,10 @@ class ContextAndRouting(unittest.TestCase):
                     path = fixture / rel
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_text("fixture")
-                for path, level in (("src/domain/scene-payload.ts", "R2"), ("src/scripts/g7-deploy.py", "R3")):
+                for path, level in (("src/domain/scene-payload.ts", "R2"), ("src/scripts/offline_bundle.py", "R3"), ("src/scripts/offline_oci.py", "R3"),
+                           ("src/scripts/offline_fixture.py", "R3"), ("src/scripts/offline_evidence.py", "R3"),
+                           ("src/scripts/test_offline_bundle.py", "R3"), ("src/scripts/verify_local_offline.py", "R3"),
+                           ("src/scripts/g7-deploy.py", "R3")):
                     state["paths"] = [path]
                     with self.assertRaisesRegex(ValueError, "below source classification"):
                         context.seal({**plan, "risk": "R1"}, state["base"])

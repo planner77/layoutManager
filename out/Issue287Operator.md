@@ -1,6 +1,6 @@
 # #287 운영자 안내 — 배포 전 Worker 안전 확인
 
-**폐쇄망 준비** · [#288 운영자 안내](Issue288Operator.md)에서 준비물과 중단 기준을 확인한다. 현재 CLI는 RepoDigests가 없는 이미지의 임의 태그를 허용하지 않는다. #288의 별도 신원 확인 절차는 아직 구현 전이다.
+**폐쇄망 준비** · [#288 운영자 안내](Issue288Operator.md)에서 준비물과 중단 기준을 확인한다. 현재 CLI는 RepoDigests가 없는 이미지의 임의 태그를 허용하지 않는다. 새 호스트 도구에서 별도 검증한 #288 완료 기록은 전용 모드에서만 사용한다.
 
 [정식 출고](IssueEvidence/287.md)와 [로컬 운영](Operation.md)은 0.64.5다. 이 PC에서는 전용 운영 디렉터리의 Compose와 설정을 사용한다. 아래 저장소 기본 명령을 그대로 실행하면 이전 프로젝트를 가리킬 수 있다. 대상 호스트와 실제 컨테이너·볼륨을 먼저 확인한다.
 
@@ -44,7 +44,7 @@ SCENE_CPU_WORKER_ENABLED=false
 python3 src/scripts/g7-deploy.py .env status --json
 python3 src/scripts/g7-deploy.py .env plan --json
 ```
-실행은 운영 승인, #283 복구점, 모든 writer 상태 확인 및 해당 planId의 실제 검토 후에만 기존 `execute --approve-plan`을 사용한다. 업그레이드 후 별도 `plan --operation start`와 새 planId의 `start --approve-plan`이 필요하다. #287은 Worker 자동 시작 명령을 추가하지 않는다. 승인된 운영 Worker 활성화/재기동은 별도 검증된 Runbook에 따라 exact profile/service/image와 잠금/복구 상태 확인 후 수행하며 임의로 자동 실행하지 않는다. #288의 오프라인 묶음 사용은 구현 이후 별도 지침.
+실행은 운영 승인, #283 복구점, 모든 writer 상태 확인 및 해당 planId의 실제 검토 후에만 기존 `execute --approve-plan`을 사용한다. 업그레이드 후 별도 `plan --operation start`와 새 planId의 `start --approve-plan`이 필요하다. #287은 Worker 자동 시작 명령을 추가하지 않는다. 승인된 운영 Worker 활성화/재기동은 별도 검증된 Runbook에 따라 exact profile/service/image와 잠금/복구 상태 확인 후 수행하며 임의로 자동 실행하지 않는다. 오프라인 모드는 #288 운영자 안내를 따른다.
 
 ### 작업별 실행
 

@@ -60,3 +60,15 @@ python3 src/scripts/verify_local.py run "${args[@]}" --failure-summary
 - 실제 JSON과 각 로그의 파일 해시, base·head·tree·경로·fingerprint·환경, selection_reason·selected_tests, 필수 여부·순서·id·argv·cwd·why, 각 시험의 실제 실행을 대조한다. 필수 missing/FAIL/SKIP/NOT RUN, stale=true, 검토 불가 시 인수하지 않는다. 수정 시 최초 base로 다시 실행한다.
 - 독립 Reviewer는 소스·테스트와 실제 결과를 대조하고 승인 우회, 불완전 복원, 기존 참조 변경, 누락된 회귀를 점검한다. `out/IssueEvidence/288.md` 및 비공개 `data/verify-local/<run>.json`에 근거를 누적한다. 실패·수정·재시험을 원장에 연결하고 TestPlan·TestReport·운영 문서·변경 이력을 실제 결과로 갱신한다.
 - 별도 출고 요청이 있을 때만 [#282](Issue282.md)의 정확한 출고 source와 전용 release 검증 및 #283 복구 입력을 사용한다. 실제 현장 수용, 정식 출고 및 #285 전체 통합 인수를 이 시험 결과로 대체하지 않는다.
+
+## 실행 구현
+
+- [#286](Issue286.md)에서 offline_ 계열, test_offline_ 계열, verify_local_offline 및 두 G7 호스트 진입점을 공통 분류한다. 필수 offline-bundle-contract와 offline-bundle-docker를 각각 단위 계약과 실제 격리 실증에 사용한다. #282의 별도 출고 검증도 같은 manifest로 재계산한다.
+- 수신측 검사는 Ubuntu 24.04의 Docker·Compose 시스템 바이너리와 Python 3.12 표준 라이브러리를 사용한다. 호스트 관리자 승인 하에 중첩 dockerd가 가능한 전용 Linux 시험 호스트에서 수행한다. 발신측에서 현재 run 이미지와 #286 이전 0.64.4 원본을 준비하며 수신측은 호스트 소켓과 저장소를 연결하지 않은 일회용 privileged 컨테이너다. 외부망 없이 합성 자료만 사용한다. 바깥 컨테이너와 내부 Docker의 범위를 혼동하지 않는다.
+- 0.64.4→0.64.5 오프라인 호환 이관과 재기동은 전용 실증, 다단계·DDL·READY·외부 writer·HOLD·격리 복원은 g7-compose와 #283 고정 회귀에서 판정한다. 승인 담당자의 원본 진위 확인이나 현장 재해 복구 완료를 자동 판정하지 않는다.
+
+동결 계획과 실행에는 위 args에 `--synthetic-auth-clock monotonic --unit tests/unit/issue218-release-contract.test.ts --unit tests/unit/standalone.test.ts`를 추가한다. 기본 umask 022이며 077로 전용 계약을 별도 확인한다. 기존 #287의 G7 합성 시간 경계와 #218 패키징·migration 가시성 회귀를 유지한다.
+
+무망 시험에서도 승인된 ID로 기동하고 합성 도면을 등록한다. 후속 반입 전후 설정과 DB·CAD 지문, 이관 및 기동 후 integrity/FK와 지문, HOLD 시 새 볼륨 RESTORED_ISOLATED 및 원본·복원본 일치를 대조한다. API 요청 집계는 dockerd의 경로 등록 로그를 제외한다. 종료 코드 2의 인자 차단과 1의 호스트 설정 누락도 수신측에서 확인한다.
+
+TC01은 #282의 정상 appRead 두 종류와 실패 거부를 검사한다. TC09는 독립 helper의 빈 db·cad 계획과 잘못된 출발 버전·목표·경로·승인 필드를 추가 검증한다. TC11은 기존 Scene 이탈·삭제와 신규 반입 경로 진입·이탈·삭제를 함께 검사한다.

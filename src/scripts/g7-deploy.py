@@ -25,9 +25,9 @@ class Blocked(Exception):
 HOST_ERRORS = (Blocked, OSError, ValueError, KeyError, TypeError, IndexError, AttributeError)
 
 
-def command(argv, *, allow_failure=False):
+def command(argv, *, allow_failure=False, stdin=None):
     try:
-        result = subprocess.run(argv, text=True, capture_output=True, check=False)
+        result = subprocess.run(argv, input=stdin, text=True, capture_output=True, check=False)
     except OSError:
         raise Blocked("G7_DEPLOY_DOCKER_UNAVAILABLE") from None
     if result.returncode and not allow_failure:
@@ -168,6 +168,11 @@ def _explicit_volume_name(env_file):
 def _compose_context(env_file, project_name):
     if project_name and not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", project_name):
         raise Blocked("G7_DEPLOY_PROJECT_INVALID")
+    helper = _host_helper()
+    try:
+        helper.check_offline_host()
+    except helper.Blocked as error:
+        raise Blocked(str(error)) from None
     env_sha = _explicit_volume_name(env_file)
     compose = ["docker", "compose", "--env-file", str(env_file),
                "-f", str(Path(__file__).resolve().parents[1] / "docker-compose.yml")]
@@ -282,6 +287,8 @@ def inspect(env_file, project_name=None):
                 raise Blocked("G7_DEPLOY_TARGET_DRIFT")
             engine = plan
             steps = plan.get("steps", [])
+            if "offline" in observed.get("target", {}) and steps != observed["target"]["chains"].get(plan["from"]):
+                raise Blocked("G7_DEPLOY_OFFLINE_CHAIN")
     if mode == "FRESH_INSTALL" and app["containerId"]:
         raise Blocked("G7_DEPLOY_FRESH_APP_EXISTS")
     if mode == "RESTART_SAME_RELEASE" and app["state"] == "running" and (
@@ -383,10 +390,15 @@ def _postcheck(env_file, project_name, context, *, must_be_stopped):
     return state
 
 
-def _start(context):
-    # No network pull, build, dependencies or migrator replay on existing DB.
-    command(context["compose"] + ["up", "-d", "--no-deps", "--no-build",
-                                  "--pull", "never", "app"])
+def _start(context, *, fresh=False):
+    # Preserve deployment identity in the environment while resolving only by ID.
+    args = ["up", "-d", *([] if fresh else ["--no-deps"]), "--no-build", "--pull", "never", "app"]
+    target = context.get("observed", {}).get("target", {})
+    if "offline" not in target:
+        command(context["compose"] + args)
+        return
+    services = {role: {"image": target["ids"][role]} for role in ("app", "migrate")}
+    command(context["compose"] + ["-f", "-", *args], stdin=json.dumps({"services": services}))
 
 
 def apply(env_file, project_name, context, plan):
@@ -408,7 +420,7 @@ def apply(env_file, project_name, context, plan):
         # Existing-empty volumes and missing volumes are distinct, both pre-inspected.
         # Compose's migrator still owns the final no-adoption guard.
         try:
-            command(context["compose"] + ["up", "-d", "--no-build", "--pull", "never", "app"])
+            _start(context, fresh=True)
             after = _postcheck(env_file, project_name, context, must_be_stopped=False)
         except HOST_ERRORS as error:
             # On drift the current service may no longer be the one we launched.

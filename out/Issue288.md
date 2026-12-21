@@ -1,6 +1,6 @@
 # #288 오프라인 배포 묶음 설계와 인수 기준
 
-2026-12-21 · **구현 전 계획** · [이슈](https://github.com/planner77/layoutManager/issues/288) · [상위 #285](https://github.com/planner77/layoutManager/issues/285) · [운영자 절차와 호환성 표](Issue288Operator.md) · [로컬 검증 계획](Issue288Verification.md) · [준비 증거](IssueEvidence/288.md)
+2026-12-21 · **호스트 계약 v1** · [이슈](https://github.com/planner77/layoutManager/issues/288) · [상위 #285](https://github.com/planner77/layoutManager/issues/285) · [운영자 절차와 호환성 표](Issue288Operator.md) · [로컬 검증 계획](Issue288Verification.md) · [준비 증거](IssueEvidence/288.md)
 
 목표는 개발망에서 승인된 세 이미지와 호스트 도구를 한 번에 준비하고, 운영자가 외부 연결 없이 역할별로 확인한 뒤 별도로 반입하고 G7 계획을 검토할 수 있게 하는 것이다. 이 문서는 실행 승인이나 배포 완료 기록으로 사용할 수 없다.
 
@@ -16,7 +16,7 @@
 
 ### WP1 · 출고 증거를 검증해 개발망에서 묶기
 
-신규 `src/scripts/offline_bundle.py`와 공통 로컬 검사 모듈을 제안한다. Python 표준 라이브러리를 우선한다. 명령명은 구현 후 help·운영 안내·시험에서 확정한다. 게시, 레지스트리 인증, 자동 pull/build 및 운영 DB 접근 경로를 두지 않는다.
+신규 `src/scripts/offline_bundle.py`와 공통 로컬 검사 모듈 offline_oci.py를 사용한다. Python 표준 라이브러리를 우선한다. 호스트 CLI 명령은 운영자 안내를 따른다. 게시, 레지스트리 인증, 자동 pull/build 및 운영 DB 접근 경로를 두지 않는다.
 
 1. `pack`은 시험용 TEST와 정식 RELEASE를 구분한다. RELEASE는 독립적으로 보관한 #282 계획·Owner 승인·후보 및 정식 영수증·저널·빌드 증거와 세 이미지 바이트를 검증한다. 최종 상태 COMPLETE, 최종 VERIFIED 행, 중단 없음, 기록 해시와 역할별 정식 refs/readback, 동일 version·source·tree·플랫폼을 대조한다. 최신 main을 요구하거나 출고를 재호출하지 않는다. 이전 발행분은 당시 승인된 기준을 적용한다.
 2. 보존한 OCI layout의 실제 index → 단일 linux/amd64 manifest → config와 순서가 있는 레이어를 다시 읽는다. 원격 topDigest와 바이트·크기·하위 descriptor·config.rootfs.diff_ids를 확인한다. 이전 자료가 부족하면 RELEASE 생성을 중단하고 누락된 근거와 역할을 알린다. 별도로 승인된 개발망 재확보 이후 재검증한다. TEST는 격리된 합성 자료로만 시험하며 운영 경로에서 거절한다.
@@ -61,3 +61,15 @@
 앱 코드·스키마 변경 없는 호스트 도구 작업은 앱 버전 0.64.5를 유지한다. 구현 시점에 main이 바뀌면 해당 버전에 맞춰 재검토한다. 문서 및 예제 명령은 실제 help와 대조하고 #285 진행 체크는 구현 인수 후에만 변경한다. 정식 출고, 실제 반입, 운영 전환 및 현장 수용은 각각 별도 결정이다.
 
 **기술 근거** · [Docker image load](https://docs.docker.com/reference/cli/docker/image/load/) · [Docker image save](https://docs.docker.com/reference/cli/docker/image/save/) · [OCI manifest](https://github.com/opencontainers/image-spec/blob/main/manifest.md) · [OCI config](https://github.com/opencontainers/image-spec/blob/main/config.md). Docker의 태그 복원 동작을 고려한다. OCI 규격이 모든 구현의 ImageID 생성 방식을 보장한다고 가정하지 않는다.
+
+## 구현 결정 · LM288-1
+
+- 개발망 전용 offline_evidence.py가 #282의 승인 문구와 이름 함수를 재사용한다. 보존된 당시 계획 해시를 독립 입력으로 고정해 당시 baseline을 대조한다. 원격 요청이나 현재 main 일치를 요구하지 않는다. 실제 OCI 원본만 전송하며 보존 Docker tar와 source.tar는 개발망에서 해시만 대조한다. offline_oci.py의 바이트 판정은 release_local_oci.py의 기존 그래프 검증과 함께 적용한다.
+- 수신 측은 사전 설치한 도구 6개와 파일 해시를 대조한다. 신뢰 기준은 별도 경로의 승인 원문 SHA-256이다. 승인 초안 자체의 진위 판정은 승인 담당자에게 있다. 1 MiB 명세서, 8 MiB OCI 메타데이터, 1,024개 USTAR 일반 파일, 각 2 GiB와 전체 본문 8 GiB, 역할별 200층과 해제량 8 GiB가 상한이다. #282의 객체·총량 기준을 적용하며 0.64.5에서 가장 큰 Worker의 Docker tar는 약 1.31 GiB다. 전용 정규 헤더와 0 패딩, 종단 두 블록을 사용한다. 모든 외부 입력은 비공개 임시 사본으로 고정한다.
+- check는 TEST도 허용하고 대상 단계는 RELEASE만 허용한다. approved digest와 daemon 및 저널·관측이 planId를 결정한다. classic overlay2의 검증된 조합만 사용한다. 독점 창 확인은 운영자가 맡는다. 도구 잠금만으로 타 Docker 클라이언트를 차단할 수 없다. 의도와 실제 재조회 사이에서 종료되면 PARTIAL로 분류하고 읽기 전용 확인과 새 승인을 요구한다.
+- 두 G7 진입점은 LM_OFFLINE_STATE 및 LM_OFFLINE_PINS를 명시한 경우에만 완료 이력을 사용한다. 대상과 이전 버전을 구분해 각각 세 참조와 config ID를 비교한다. 기존 온라인 설치는 해당 버전의 오프라인 핀이 없으면 기존 온라인 판정을 유지한다. 호환성은 현재 내장 registry 순서의 제한된 표이며 이관 권한은 실제 #209 엔진에 있다. 기존 #283 복원·현장 검증과 운영자 독점 작업 창은 별도 선행조건이다. 자동 복구·전환·Worker 활성화는 없다.
+- 출고 계획에 당시 검증 실행·복구·도구 해시와 호환 결과가 있어야 한다. 로컬 Git tree와 source.tar의 커밋 표시도 대조한다. 매 역할 최종 참조 PUT 의도와 응답을 두 단계 저널에서 확인한다. 원본 승인 담당자의 진위 확인은 필수다.
+- 저널은 같은 디렉터리의 임시 파일에 fsync 후 Linux renameat2(RENAME_NOREPLACE)로 게시한다. 공간 부족 또는 손상된 이력은 reconcile에서 실제 역할별 상태와 차단 사유만 반환하고 새 계획을 발행하지 않는다. 완료한 계획의 동일 재호출은 재조회만 한다.
+- 오프라인 fresh 및 start는 승인된 App·Migrator ID를 Compose 추가 입력으로 고정한다. G7 설치 기록의 원래 이름은 유지한다. 독립 helper plan과 배포 측이 각각 경로를 재검사한다.
+- #282의 appHealth는 PASS, appRead는 당시 검사가 허용한 PASS 또는 AUTH_BOUNDARY만 인정한다. AUTH_BOUNDARY는 비로그인 요청이 인증 경계에 도달했다는 의미다. 로그인 후 업무 수용을 증명하지 않는다. 보존본은 branch 이름 대신 당시 정확한 commit·tree와 main 일치 기록을 대조한다.
+- 독립 오프라인 helper의 읽기 전용 plan은 기존 볼륨에 안전한 빈 db와 cad 디렉터리만 있을 때 엔진의 FRESH_INSTALL을 확인할 수 있다. 설치 이력·출발 버전·계획 ID·경로는 비어 있고 목표가 승인 버전이어야 한다. 배포와 쓰기 작업의 기존 볼륨 인수 금지 규칙은 유지한다.

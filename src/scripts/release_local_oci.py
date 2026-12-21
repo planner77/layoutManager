@@ -15,6 +15,9 @@ import subprocess
 import sys
 import tarfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import offline_oci
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tests/oci'))
 import candidate_registry as registry  # selective reuse: exact raw graph validator
 
@@ -219,8 +222,11 @@ class LocalLayout:
 
 
 def validate_layout(layout: Path, graphs_dir: Path, role: str, source: str, version: str) -> dict:
+    local, _ = offline_oci.graph(layout.resolve(), role, version, source)
     graph = registry.collect_graph(LocalLayout(layout), 'root', graphs_dir, role, source,
                                    version=version)
     need(graph['digest'] == 'sha256:' + sha((layout / 'index.json').read_bytes()),
          'OCI_TOP_CHANGED')
+    need(local['configDigest'] == graph['configDigest'] and local['topDigest'] == graph['digest']
+         and local['manifestDigest'] == graph['manifestDigest'], 'OCI_LOCAL_GRAPH')
     return graph
