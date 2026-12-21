@@ -2,6 +2,8 @@
 
 이 PC의 Windows 브라우저에서 [도면 목록](http://localhost:18300/) 또는 [로그인](http://localhost:18300/g7-runtime)을 여세요. 소스·정식 이미지·GHCR App `latest` 및 마지막 로컬 전환 버전은 0.64.5입니다. [운영 상태 조회와 복구](out/Operation.md), [출고·전환 기록](out/IssueEvidence/287.md)을 확인하세요.
 
+폐쇄망 반입을 준비할 때는 [준비물과 호환성 표](out/Issue288Operator.md)를 확인하세요. #288은 설계 단계이며 현재 0.64.5 운영 명령은 [#287 안내](out/Issue287Operator.md)를 사용하세요.
+
 공장·설비 DXF/DWG 도면을 등록하고 Location별로 검색·버전 관리하는 내부 웹 뷰어입니다. DXF는 dxf-viewer와 three-dxf-viewer를 지원합니다. DWG는 libredwg-web으로 지원 범위의 엔티티를 표시합니다. Viewer·지원 형식·권한의 구체 경계는 [요구사항](out/Requirements.md)과 [구조](out/Architecture.md)를 확인하세요.
 
 Three DXF에서 **보기 → 배경색 설정**을 열어 색상 선택기, 팔레트, 6자리 HEX를 사용합니다. 같은 브라우저 프로필의 이 사이트에서 모든 Three DXF 도면과 Version에 적용합니다. **기본 검정 복원**으로 초기화할 수 있습니다. 다른 브라우저나 기기로 설정이 동기화되지 않습니다. [적용 범위와 검증 기록](out/IssueEvidence/206.md)

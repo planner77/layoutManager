@@ -1,3 +1,7 @@
+## FR-288 · 오프라인 반입 요구사항 · 구현 예정
+
+동일한 출고의 App·Migrator·CPU Worker와 도구를 외부 승인본에 대조하고, 네트워크 없이 사전점검과 명시적 반입을 분리한다. 기존 참조·데이터를 보존하고 오류의 단계와 역할을 표시한다. [AC288-01~06 및 TC-288-01~12](Issue288Verification.md) · [운영자 조치](Issue288Operator.md)
+
 ## FR-287 · 배포 Writer와 변경 승인
 
 [AC287-01~06](Issue287.md)을 따른다. App·Migrator·CPU Worker의 설치 및 목표 역할과 승인 digest, 실제 마운트·세대를 대조하고 불명확한 연결과 실행 중 Writer가 있으면 변경 전에 차단한다. 승인 후 재검사와 복구 HOLD를 유지하며 Worker 기동은 운영자가 별도로 승인한다.

@@ -4454,3 +4454,7 @@ WSL2 내부의 8300 상태 응답을 Windows 접근 가능 근거로 사용했�
 #283의 정지 응답 유실과 같은 부분 실행 위험이다. 운영용 일회 전환 스크립트가 Docker stop 성공 시 stdout 전체가 ID와 같다고 가정해 App 중지 직후 HALT했다. 원본 App은 실제 exited, Worker는 running이었다. 명령을 반복하지 않고 기존 컨테이너 ID·이미지·볼륨과 종료 상태를 대조했다. App exit 143, OOM 및 Engine 오류 없음, Worker IDLE을 확인했다. Worker도 한 번만 중지하고 실제 상태를 재확인했다. 신규 쓰기 유입 및 큐·실행·재시도 작업이 없는 상태에서만 복구점을 생성했다.
 
 후속 전환은 명령의 종료 코드와 정확한 기존 ID의 inspect 결과를 함께 확인한다. 응답만 보고 성공·실패를 추정하거나 재요청하지 않는다. 기존 g7-upgrade-policy, recovery-docker의 lost ACK 시험과 [실제 동결 및 전환](IssueEvidence/287.md)을 함께 본다. 제품 CLI 변경은 없다.
+
+## LM288-SELECT-01 · 신규 오프라인 도구 경로의 시험 누락 가능성 · 2026-12-21
+
+기준 879dd247의 #286 선택기에 아직 구현하지 않은 `src/scripts/offline_bundle.py` 한 경로만 대입했다. 자동 위험이 비어 high-risk를 지정해도 일반 검사 6개만 필수로 선택됐다. 기존 배포 장애나 제품 시험 실패는 아니다. [재현 결과](IssueEvidence/288.md). 원인은 신규 경로가 기존 정확 경로 및 deploy 정규식에 해당하지 않고 g7-compose의 별도 대상에도 없기 때문이다. [TC-288-11](Issue288Verification.md)에서 단독 경로 분류, 필수 명령과 실제 실행을 검증한다. 구현·수정 SHA·재시험은 대기 중이다.

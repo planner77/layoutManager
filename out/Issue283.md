@@ -1,5 +1,9 @@
 # Issue #283 — 로컬 복구점·격리 복원 계약
 
+## #288 오프라인 반입과 복구의 경계 · 설계
+
+[이미지 반입 완료 기록](Issue288.md)은 배포 전에 확인할 자료다. 이전 버전의 참조·승인 기록·도구를 실제 호스트 설정과 함께 별도 보존한다. 기존 설치 변경 전 동일 시점 복구점과 새 볼륨 격리 복원을 확인한다. 부분 반입은 이미지 참조부터 읽기 전용으로 대조한다. 데이터 이관이 시작된 경우 쓰기를 중단하고 DB/FK·schema·CAD·Scene·설정과 직전 이미지 호환성을 재확인한다. [중단 위치별 조치](Issue288Operator.md)
+
 2026-11-11 Manager 설계·로컬 구현 수용. 상태: 독립 QA의 기존 high-risk 17/17 및 후속 저장소 경계 회귀 Node 5/5·격리 Docker 1/1 보고를 검토하여 로컬 도구를 제한부 수용했다. 후속 Root 실제 운영 capture·새 격리 restore/verify/probe·설정 roundtrip도 PASS다. 실제 증거는 IssueEvidence/283·TestReport를 따른다. 외부 보관·실제 사용자 auth NOT RUN, host writer 부재 NOT PROVEN, READY 자료 없음의 한계가 남아 전체 DR/Issue 종료 수용과 구분한다. 상위 #279 정책에 따라 PR/Actions 호출0. #281 검증 뒤 #282 출고의 복구 선행조건이며 실제 운영 rollback/upgrade/삭제/flags 변경은 범위 밖이다. 본 문서는 요구·설계·AC 정본, 실제 결과는 TestReport 및 IssueEvidence/283에 구분 기록한다.
 
 ## 요구와 현재 관측

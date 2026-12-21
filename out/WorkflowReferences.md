@@ -2,6 +2,8 @@
 
 [AGENTS.md](../AGENTS.md)의 작업 경로별 참조표다. 해당 조건의 정본과 AC/TC를 검색해 읽는다. 본문에 남은 과거 PR/CI 실행 절차는 #279 전환 전 기록이다. 현재 규칙 충돌 시 [Issue281](Issue281.md), [Issue282](Issue282.md), [Issue283](Issue283.md)의 실행 계약 및 해당 영역의 후속 승인 ADR을 적용한다.
 
+- #288 오프라인 반입 변경은 [구현 설계](Issue288.md), [운영자 절차](Issue288Operator.md), [AC·TC와 검증기 변경](Issue288Verification.md), [Codex 지시문](Issue288Codex.md), [준비 증거](IssueEvidence/288.md)를 함께 확인한다. 0.64.5의 실제 운영과 구분한다.
+
 - Worker와 Scene 기능 활성화 범위는 [Issue218LeanPolicy](Issue218LeanPolicy.md)에서 GO-DEV와 GO-PILOT을 확인한다. Adapter fidelity, A2 parity, 장애·격리는 [Issue218](Issue218.md)에서 F01–F05, S01–S06, FX01–FX08 및 관련 실제 시험을 확인한다.
 - #201 분류 트리의 권한 상실·session generation·actor/Version/SHA·마이그레이션·시험 선택 결합은 [Issue201](Issue201.md)의 ADR-T201-09~23과 TC를 적용한다.
 - 운영 8300 접속과 기존 출력 digest·현장 제한은 [Operation](Operation.md)의 최신 실제 배포 기록으로 확인한다.
